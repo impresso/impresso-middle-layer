@@ -21,7 +21,10 @@
       "examples": ["KgZhYmMxMjM="]
     },
     "countItems": {
-      "type": ["integer", "string"],
+      "anyOf": [
+        { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        { "type": "string", "pattern": "^[0-9]+$" }
+      ],
       "title": "Number of results when the search was saved",
       "default": 0,
       "examples": [3245]
