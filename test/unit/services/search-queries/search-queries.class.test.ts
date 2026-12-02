@@ -136,6 +136,31 @@ describe('SearchQueriesService', () => {
     assert.equal((await service.find({ user: user1, query: { term: 'description' } })).pagination.total, 2)
   })
 
+  it('counts each query once when the creator has several subscription datasets', async () => {
+    const qi = testApp.sequelize.getQueryInterface()
+    await qi.bulkInsert('impresso_datasetbitmapposition', [
+      { id: 1, name: 'dataset-a', bitmap_position: 1, fullname: 'A', metadata: '{}' },
+      { id: 2, name: 'dataset-b', bitmap_position: 2, fullname: 'B', metadata: '{}' },
+    ])
+    await qi.bulkInsert('impresso_userbitmap', [{ id: 1, user_id: 1 }])
+    await qi.bulkInsert('impresso_userbitmap_subscriptions', [
+      { userbitmap_id: 1, datasetbitmapposition_id: 1 },
+      { userbitmap_id: 1, datasetbitmapposition_id: 2 },
+    ])
+    const result = await service.find({ user: user1 })
+    assert.equal(result.pagination.total, 2)
+    assert.equal(result.data.length, 2)
+  })
+
+  it('serializes null text columns as empty strings', async () => {
+    const id = createSearchQueryId(user1.uid, 'data-null')
+    await model.create({ id, name: null, description: null, data: null, creatorId: user1.id })
+    const result = await service.get(id, { user: user1 })
+    assert.equal(result.name, '')
+    assert.equal(result.description, '')
+    assert.equal(result.data, '')
+  })
+
   it('orders by selected fields and breaks ties by ID', async () => {
     await model.update({ lastModifiedDate: new Date('2025-02-01T00:00:00Z') }, { where: { id: query2Id } })
     assert.deepEqual(

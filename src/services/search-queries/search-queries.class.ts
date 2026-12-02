@@ -55,9 +55,9 @@ function serialize(record: SearchQuery): SearchQueryResult {
   const creator = record.creator?.toJSON()
   return {
     id: record.id,
-    name: String(record.name),
-    description: String(record.description),
-    data: String(record.data),
+    name: record.name ?? '',
+    description: record.description ?? '',
+    data: record.data ?? '',
     creationDate: record.creationDate,
     lastModifiedDate: record.lastModifiedDate,
     countItems: record.countItems,
@@ -92,6 +92,8 @@ export class SearchQueriesService {
       ? where(fn(this.searchFunction, fn('lower', col('searchquery.description')), term.toLowerCase()), { [Op.gt]: 0 })
       : undefined
     const { rows, count: total } = await this.model.findAndCountAll({
+      distinct: true,
+      col: 'searchquery.id',
       where: { creatorId: user.id, ...(search ? { [Op.and]: [search] } : {}) },
       limit,
       offset,
