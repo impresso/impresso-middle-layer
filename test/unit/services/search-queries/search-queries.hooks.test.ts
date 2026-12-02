@@ -127,15 +127,19 @@ describe('search-queries registration and hooks', () => {
     assert.equal((await service.find({ ...params, query: { term: 'no matching description' } })).pagination.total, 0)
   })
 
-  it('rejects invalid search terms and ordering', async () => {
+  it('rejects invalid search terms', async () => {
     const service = app.service('search-queries')
-    for (const query of [
-      { term: ['one', 'two'] },
-      { term: 'x'.repeat(201) },
-      { order_by: 'name; DROP TABLE search_queries' },
-      { order_by: ['name', '-name'] },
-    ]) {
+    for (const query of [{ term: ['one', 'two'] }, { term: 'x'.repeat(201) }]) {
       await assert.rejects(service.find({ ...params, query }), { name: 'BadRequest' })
+    }
+  })
+
+  it('falls back to the default ordering for unsupported order_by values', async () => {
+    const service = app.service('search-queries')
+    const ids = (result: { data: { id: string }[] }) => result.data.map(row => row.id)
+    const expected = ids(await service.find({ ...params, query: { order_by: '-lastModifiedDate' } }))
+    for (const order_by of ['date', 'name; DROP TABLE search_queries', ['name', '-name']]) {
+      assert.deepEqual(ids(await service.find({ ...params, query: { order_by } })), expected)
     }
   })
 })
