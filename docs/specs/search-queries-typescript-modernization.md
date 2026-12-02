@@ -145,8 +145,10 @@ associations. Keep relative `.js` import specifiers working with TS/ESM.
    the row so the creator is included consistently.
 4. **Response, validation and errors.** `find` returns the shared
    `PublicFindResponse` shape `{ data, pagination: { total, limit, offset } }`.
-   This replaces the legacy flat `total`, `limit`, `offset` and `info` fields;
-   clients must update when deploying this change. Retain the successful
+   This replaces the legacy flat `total`, `limit`, `offset` and `info` fields,
+   with no compatibility fields: the only client of this service is the web
+   app's saved-search UI (impresso-frontend `feature/save-search-query`), which
+   reads `pagination` and must be released together with this change. Retain the successful
    `remove` envelope and map unique constraint errors to `Conflict`. POST still
    accepts integer or decimal-string counts from 0 to 4294967295, matching the
    unsigned database column; invalid values get `BadRequest`. The JSON schemas
@@ -181,7 +183,7 @@ to 200 characters. Case conversion and collation follow the database dialect.
 `order_by` accepts `name`, `description`, `creationDate`, `lastModifiedDate`,
 and `countItems`. Prefix a field with `-` for descending order; the default is
 `-lastModifiedDate`. Equal values are ordered by `id` ascending for stable
-pagination. Unsupported order values return `BadRequest`. For example:
+pagination. Unsupported order values are logged and fall back to the default. For example:
 
 ```text
 GET /search-queries?term=archive&order_by=-creationDate&limit=10&offset=0

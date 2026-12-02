@@ -1,5 +1,8 @@
 import { Sequelize } from 'sequelize'
-import { ImpressoApplication } from '@/types.js'
+import { AuthenticationService } from '@feathersjs/authentication'
+import { feathers } from '@feathersjs/feathers'
+import type { AppServices, ImpressoApplication } from '@/types.js'
+import type { Configuration } from '@/configuration.js'
 import { CeleryClient } from '@/celery.js'
 import { RedisClient } from '@/redis.js'
 import { initLogger } from '@/logger.js'
@@ -357,5 +360,24 @@ export function withCachedResolverServices(): TestAppFeature {
 export function withConfig<T extends Record<string, any>>(configName: string, config: T): TestAppFeature {
   return ctx => {
     ctx.getHandlers[configName] = () => config
+  }
+}
+
+/**
+ * Feature: a real Feathers application, exposed as `feathersApp`, for tests that
+ * must run a service's registered hooks (the composed mock `app` cannot).
+ * It registers an `authentication` service and copies `sequelizeClient` from an
+ * earlier `withDatabase()`, so list this feature after the features it reuses.
+ */
+export function withFeathersApp(options?: { authenticationSecret?: string }): TestAppFeature<{
+  feathersApp: ImpressoApplication
+}> {
+  return ctx => {
+    const feathersApp = feathers<AppServices & Record<string, unknown>, Configuration>()
+    const sequelizeClient = ctx.getHandlers['sequelizeClient']?.()
+    if (sequelizeClient) feathersApp.set('sequelizeClient', sequelizeClient)
+    const secret = options?.authenticationSecret ?? 'test-secret'
+    feathersApp.use('authentication', new AuthenticationService(feathersApp, 'authentication', { secret }))
+    return { feathersApp }
   }
 }

@@ -1,27 +1,20 @@
 import { strict as assert } from 'assert'
-import { AuthenticationService } from '@feathersjs/authentication'
-import { feathers, getServiceOptions } from '@feathersjs/feathers'
+import { getServiceOptions } from '@feathersjs/feathers'
 import type { SlimUser } from '@/authentication.js'
-import type { AppServices, ImpressoApplication } from '@/types.js'
-import type { Configuration } from '@/configuration.js'
+import type { ImpressoApplication } from '@/types.js'
 import initialize from '@/services/search-queries/search-queries.service.js'
-import { setupTestApp, withDatabase } from '../../../helpers/app.js'
+import { setupTestApp, withDatabase, withFeathersApp } from '../../../helpers/app.js'
 
 const user: SlimUser = { id: 1, uid: 'local-user1', isStaff: false, bitmap: 0n, groups: [] }
 const params = { user, authenticated: true }
 
 describe('search-queries registration and hooks', () => {
-  let testApp: ReturnType<typeof setupTestApp<[ReturnType<typeof withDatabase>]>>
+  let testApp: ReturnType<typeof setupTestApp<[ReturnType<typeof withDatabase>, ReturnType<typeof withFeathersApp>]>>
   let app: ImpressoApplication
 
   before(async () => {
-    testApp = setupTestApp(withDatabase())
-    // Hook execution needs a real Feathers application; its only external dependency
-    // is the SQLite client provided by the shared test helper.
-    app = feathers<AppServices & Record<string, unknown>, Configuration>()
-    app.set('sequelizeClient', testApp.sequelize)
-    const authentication = new AuthenticationService(app, 'authentication', { secret: 'test-secret' })
-    app.use('authentication', authentication)
+    testApp = setupTestApp(withDatabase(), withFeathersApp())
+    app = testApp.feathersApp
     initialize(app)
     await testApp.sequelize.sync({ force: true })
     await testApp.sequelize
