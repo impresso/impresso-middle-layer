@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize'
 import Collection from './collections.model.js'
-import SearchQuery from './search-queries.model.js'
+import SearchQuery, { SearchQueryValue } from './search-queries.model.js'
 
 const CONTENT_TYPES = {
   A: 'article',
@@ -13,6 +13,11 @@ const CONTENT_TYPES = {
  * @deprecated not used anymore. see `user-collection`.
  */
 class CollectableItem {
+  /**
+   * @param {{id?: number | string, itemId?: string, contentType?: string,
+   * collection?: Collection | object | null, searchQuery?: SearchQueryValue | object | null,
+   * dateAdded?: Date | string}} [options]
+   */
   constructor({
     id = -1,
     itemId = '',
@@ -35,10 +40,10 @@ class CollectableItem {
       this.collection = new Collection(collection)
     }
 
-    if (searchQuery instanceof SearchQuery) {
+    if (searchQuery instanceof SearchQueryValue) {
       this.searchQuery = searchQuery
     } else if (searchQuery) {
-      this.searchQuery = new SearchQuery(searchQuery)
+      this.searchQuery = new SearchQueryValue(searchQuery)
     }
     if (dateAdded instanceof Date) {
       this.dateAdded = dateAdded
@@ -53,7 +58,7 @@ class CollectableItem {
 
   static sequelize(client) {
     const collection = Collection.sequelize(client)
-    const searchQuery = SearchQuery.sequelize(client)
+    const searchQuery = SearchQuery.initialize(client)
     // See http://docs.sequelizejs.com/en/latest/docs/models-definition/
     // for more of what you can do here.
     const collectableItem = client.define(

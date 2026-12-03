@@ -4,12 +4,9 @@ import { buildSolrQuery } from '../../../util/solr/queryBuilder.js'
 import { SolrNamespaces } from '../../../solr.js'
 import { SupportedLanguageCodes } from '../../../models/solr.js'
 
-import { SolrMappings } from '../../../data/constants.js'
 import { FeaturesConfig } from '@/models/generated/app/configuration.js'
 import { Filter } from '@/models/index.js'
 import { SelectResponse } from '@/internalServices/simpleSolr.js'
-
-const Facets = SolrMappings.search.facets as Record<string, unknown>
 
 const TimeIntervalsFilelds = {
   year: 'meta_year_i',
@@ -49,15 +46,18 @@ interface UnigramTrendsSolrResponse {
 // https://lucene.apache.org/solr/guide/6_6/faceting.html#Faceting-Thefacet.limitParameter
 const DefaultFacetLimit = -1
 
+/** Escape a value for use inside a single-quoted string argument of a SOLR function query. */
+const escapeFunctionStringArg = (value: string) => value.replace(/[\\']/g, '\\$&')
+
 const getFacetPivotString = (languageCode: string, timeIntervalField: string) =>
   `{!stats=tf_stats_${languageCode} key=${languageCode}}${timeIntervalField}`
 const getStatsFieldString = (languageCode: string, unigram: string) =>
-  `{!tag=tf_stats_${languageCode} key=tf_stats_${languageCode} sum=true func}termfreq(content_txt_${languageCode},'${unigram}')`
+  `{!tag=tf_stats_${languageCode} key=tf_stats_${languageCode} sum=true func}termfreq(content_txt_${languageCode},'${escapeFunctionStringArg(unigram)}')`
 
 const getFacetPivotStringOtherLanguages = (timeIntervalField: string) =>
   `{!stats=tf_stats_other key=other}${timeIntervalField}`
 const getStatsFieldStringOtherLanguages = (unigram: string) =>
-  `{!tag=tf_stats_other key=tf_stats_other sum=true func}termfreq(content_txt,'${unigram}')`
+  `{!tag=tf_stats_other key=tf_stats_other sum=true func}termfreq(content_txt,'${escapeFunctionStringArg(unigram)}')`
 
 /**
  * Construct a SOLR query to get unigram trends.
@@ -65,14 +65,12 @@ const getStatsFieldStringOtherLanguages = (unigram: string) =>
  *
  * @param {string} unigram unigram to get trends for.
  * @param {object[]} filters a list of filters of type `src/schema/app/entities/Filter.json`.
- * @param {string[]} facets a list of facets to extract alongside trend.
  *
  * @return {object} a POST JSON payload for SOLR search endpoint.
  */
 function unigramTrendsRequestToSolrQuery(
   unigram: string,
   filters: Filter[],
-  facets: string[] = [],
   timeInterval: TimeInterval = 'year',
   featuresConfig: FeaturesConfig
 ) {
@@ -97,12 +95,6 @@ function unigramTrendsRequestToSolrQuery(
       'facet.pivot': facetPivots,
       'stats.field': statsFields,
       stats: true,
-      'json.facet': JSON.stringify(
-        facets.reduce((acc: Record<string, unknown>, facet) => {
-          acc[facet] = Facets[facet]
-          return acc
-        }, {})
-      ),
       hl: false, // disable duplicate field "highlighting"
     },
   }
@@ -221,7 +213,7 @@ function guessTimeIntervalFromFilters(filters: Filter[] = []): TimeInterval {
   const timedeltas = daterangeFilters
     .map(getTimedeltaInDaterangeFilter)
     .filter((v): v is number => v !== undefined)
-    .sort()
+    .sort((a, b) => a - b)
   const shortestTimedelta = timedeltas[0]
 
   if (!isFinite(shortestTimedelta)) return 'year'

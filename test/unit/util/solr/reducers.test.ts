@@ -14,7 +14,7 @@ describe('filtersToSolr', () => {
     } satisfies Filter
     const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
     const expectedQuery =
-      '(entitySuggest:H. AND entitySuggest:Allen AND entitySuggest:Smith AND entitySuggest:represen*)'
+      '(_text_:H. AND _text_:Allen AND _text_:Smith AND _text_:represen*)'
     assert.strictEqual(query, expectedQuery)
   })
 
@@ -45,6 +45,26 @@ describe('filtersToSolr', () => {
       } satisfies Filter
       const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
       assert.equal(query, 'ocrqa_f:[1 TO 10]')
+    })
+
+    it('with decimal string', () => {
+      const filter = {
+        q: '0.1 TO 0.5',
+        type: 'ocrQuality',
+      } satisfies Filter
+      const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
+      assert.equal(query, 'ocrqa_f:[0.1 TO 0.5]')
+    })
+
+    it('throws an error with malformed decimal string', () => {
+      const filter = {
+        q: '0.1.2 TO 0.5',
+        type: 'ocrQuality',
+      }
+      assert.throws(
+        () => filtersToSolr([filter], SolrNamespaces.Search, [], {}),
+        new InvalidArgumentError(`"numericRange" filter rule: unknown value encountered in "q": ${filter.q}`)
+      )
     })
 
     it('with array', () => {
@@ -343,7 +363,7 @@ describe('filtersToSolr', () => {
         type: 'mention',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-      assert.equal(query, '((pers_mentions:ab OR loc_mentions:ab) OR (pers_mentions:cd OR loc_mentions:cd))')
+      assert.equal(query, '((pers_mention_ner_conf_dpfs:ab OR loc_mention_ner_conf_dpfs:ab OR org_mention_ner_conf_dpfs:ab OR pressagency_mention_ner_conf_dpfs:ab OR radiostation_mention_ner_conf_dpfs:ab) OR (pers_mention_ner_conf_dpfs:cd OR loc_mention_ner_conf_dpfs:cd OR org_mention_ner_conf_dpfs:cd OR pressagency_mention_ner_conf_dpfs:cd OR radiostation_mention_ner_conf_dpfs:cd))')
     })
 
     it('with and/or fields', () => {
@@ -355,7 +375,7 @@ describe('filtersToSolr', () => {
       const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
       assert.equal(
         query,
-        '((pers_entities_dpfs:e-a OR loc_entities_dpfs:e-a) AND (pers_entities_dpfs:e-b OR loc_entities_dpfs:e-b))'
+        '((pers_entity_ids_dpfs:e-a OR loc_entity_ids_dpfs:e-a OR org_entity_ids_dpfs:e-a OR pressagency_entity_ids_dpfs:e-a OR radiostation_entity_ids_dpfs:e-a) AND (pers_entity_ids_dpfs:e-b OR loc_entity_ids_dpfs:e-b OR org_entity_ids_dpfs:e-b OR pressagency_entity_ids_dpfs:e-b OR radiostation_entity_ids_dpfs:e-b))'
       )
     })
 
@@ -365,7 +385,7 @@ describe('filtersToSolr', () => {
         type: 'mention',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-      assert.equal(query, '(pers_mentions:* OR loc_mentions:*)')
+      assert.equal(query, '(pers_mention_ner_conf_dpfs:* OR loc_mention_ner_conf_dpfs:* OR org_mention_ner_conf_dpfs:* OR pressagency_mention_ner_conf_dpfs:* OR radiostation_mention_ner_conf_dpfs:*)')
     })
 
     it('with empty string', () => {
@@ -478,7 +498,7 @@ describe('filtersToSolr', () => {
         type: 'type',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
-      assert.equal(query, 't_s:person')
+      assert.equal(query, 'ner_entity_type_s:person')
     })
 
     it('with array', () => {
@@ -487,7 +507,7 @@ describe('filtersToSolr', () => {
         type: 'type',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
-      assert.equal(query, '(t_s:person OR t_s:location)')
+      assert.equal(query, '(ner_entity_type_s:person OR ner_entity_type_s:location)')
     })
 
     it('with no value', () => {
@@ -495,7 +515,7 @@ describe('filtersToSolr', () => {
         type: 'type',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
-      assert.equal(query, 't_s:*')
+      assert.equal(query, 'ner_entity_type_s:*')
     })
 
     it('with empty array', () => {
@@ -504,7 +524,7 @@ describe('filtersToSolr', () => {
         type: 'type',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
-      assert.equal(query, 't_s:*')
+      assert.equal(query, 'ner_entity_type_s:*')
     })
   })
 
@@ -515,7 +535,7 @@ describe('filtersToSolr', () => {
         type: 'string',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
-      assert.equal(query, '(entitySuggest:Jacques AND entitySuggest:Chira*)')
+      assert.equal(query, '(_text_:Jacques AND _text_:Chira*)')
     })
     it('with unigram', () => {
       const filter = {
@@ -523,7 +543,7 @@ describe('filtersToSolr', () => {
         type: 'string',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
-      assert.equal(query, 'entitySuggest:Jacques*')
+      assert.equal(query, '_text_:Jacques*')
     })
     it('with array', () => {
       const filter = {
@@ -533,7 +553,7 @@ describe('filtersToSolr', () => {
       const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
       assert.equal(
         query,
-        '((entitySuggest:Jacques AND entitySuggest:Chirac*) OR (entitySuggest:Foo AND entitySuggest:Bar*))'
+        '((_text_:Jacques AND _text_:Chirac*) OR (_text_:Foo AND _text_:Bar*))'
       )
     })
   })
@@ -544,7 +564,7 @@ describe('filtersToSolr', () => {
       q: 'aida-0001-50-Poseidon_(film)',
     }
     const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-    const expectedQuery = 'pers_entities_dpfs:aida-0001-50-Poseidon_$28$film$29$'
+    const expectedQuery = 'pers_entity_ids_dpfs:aida-0001-50-Poseidon_$28$film$29$'
     assert.strictEqual(query, expectedQuery)
   })
 
@@ -755,6 +775,19 @@ describe('filtersToSolr', () => {
       )
     })
 
+    it('with SigLIP2 embedding vector for images index', () => {
+      const testVector = createTestVector([0.5, 0.6, 0.7, 0.8])
+      const filter = {
+        type: 'embedding',
+        q: `siglip2-768:${testVector}`,
+      } satisfies Filter
+      const { query } = filtersToSolr([filter], SolrNamespaces.Images, mockSolrNamespaces, {})
+      assert.equal(
+        query,
+        `{!knn f=siglip_emb_v768 topK=10}[0.5,0.6000000238418579,0.699999988079071,0.800000011920929]`
+      )
+    })
+
     it('with multiple embedding vectors from different models', () => {
       const testVector1 = createTestVector([0.1, 0.2])
       const testVector2 = createTestVector([0.9, 0.8])
@@ -834,7 +867,7 @@ describe('filtersToSolr', () => {
       assert.throws(
         () => filtersToSolr([filter], SolrNamespaces.Images, mockSolrNamespaces, {}),
         new InvalidArgumentError(
-          '"embeddingKnnSimilarity" filter rule: unknown model "gte-768". Supported models: openclip-768, dinov2-1024'
+          '"embeddingKnnSimilarity" filter rule: unknown model "gte-768". Supported models: openclip-768, dinov2-1024, siglip2-768'
         )
       )
     })

@@ -24,6 +24,11 @@ const eachFilterValidator: ValidationRules<Filter & { daterange: string; uid: st
     min_length: 1,
     max_length: 6000,
   },
+  label: {
+    required: false,
+    max_length: 100,
+    fn: value => typeof value === 'string',
+  },
   // langs: {
   //   before: (d) => {
   //     if (typeof d === 'string') {
@@ -93,7 +98,7 @@ const paramsValidator = {
       }
       return d
     },
-    choices: ['-date', 'date', '-relevance', 'relevance', 'id', '-id'],
+    choices: ['-date', 'date', '-relevance', 'relevance', 'id', '-id', 'readingOrder', '-readingOrder'],
     transform: (d: string) => utils.toOrderBy(d, SolrMappings.search.orderBy, true),
     after: (d: string | string[]) => {
       if (Array.isArray(d)) {

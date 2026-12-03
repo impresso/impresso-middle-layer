@@ -1,9 +1,13 @@
 import { Sequelize } from 'sequelize'
-import { ImpressoApplication } from '@/types.js'
+import { AuthenticationService } from '@feathersjs/authentication'
+import { feathers } from '@feathersjs/feathers'
+import type { AppServices, ImpressoApplication } from '@/types.js'
+import type { Configuration } from '@/configuration.js'
 import { CeleryClient } from '@/celery.js'
 import { RedisClient } from '@/redis.js'
 import { initLogger } from '@/logger.js'
 import type { QueueService } from '@/internalServices/queue.js'
+import type { AuditLogStorage } from '@/internalServices/auditLogStorage.js'
 import type { CeleryCall, RedisSetExCall } from './database.js'
 
 /**
@@ -284,6 +288,22 @@ export function withCacheManager(): TestAppFeature<{
   }
 }
 
+/** Feature: registers a supplied audit log storage service. */
+export function withAuditLogStorage(storage: AuditLogStorage): TestAppFeature<{
+  setAuditLogStorage: (storage: AuditLogStorage) => void
+}> {
+  return ctx => {
+    let currentStorage = storage
+    ctx.serviceHandlers['auditLogStorage'] = () => currentStorage
+
+    return {
+      setAuditLogStorage: nextStorage => {
+        currentStorage = nextStorage
+      },
+    }
+  }
+}
+
 /**
  * Feature: mocked Solr client, registered as the `simpleSolrClient` service,
  * plus a stub `media-sources` service and `solrConfiguration`/`features` get()
@@ -319,6 +339,19 @@ export function withSolr(): TestAppFeature<{
 }
 
 /**
+ * Feature: service handles that are eagerly requested by `buildResolvers`.
+ * Individual resolver tests can use this without provisioning the unrelated
+ * backing systems those services normally require.
+ */
+export function withCachedResolverServices(): TestAppFeature {
+  return ctx => {
+    ctx.serviceHandlers['collections'] = () => ({})
+    ctx.serviceHandlers['media-sources'] = () => ({})
+    ctx.serviceHandlers['special-membership-plans'] = () => ({})
+  }
+}
+
+/**
  * Feature: mocked configuration, registered under `config`.
  * Provides a simple key-value store for configuration values.
  * @param config
@@ -327,5 +360,24 @@ export function withSolr(): TestAppFeature<{
 export function withConfig<T extends Record<string, any>>(configName: string, config: T): TestAppFeature {
   return ctx => {
     ctx.getHandlers[configName] = () => config
+  }
+}
+
+/**
+ * Feature: a real Feathers application, exposed as `feathersApp`, for tests that
+ * must run a service's registered hooks (the composed mock `app` cannot).
+ * It registers an `authentication` service and copies `sequelizeClient` from an
+ * earlier `withDatabase()`, so list this feature after the features it reuses.
+ */
+export function withFeathersApp(options?: { authenticationSecret?: string }): TestAppFeature<{
+  feathersApp: ImpressoApplication
+}> {
+  return ctx => {
+    const feathersApp = feathers<AppServices & Record<string, unknown>, Configuration>()
+    const sequelizeClient = ctx.getHandlers['sequelizeClient']?.()
+    if (sequelizeClient) feathersApp.set('sequelizeClient', sequelizeClient)
+    const secret = options?.authenticationSecret ?? 'test-secret'
+    feathersApp.use('authentication', new AuthenticationService(feathersApp, 'authentication', { secret }))
+    return { feathersApp }
   }
 }

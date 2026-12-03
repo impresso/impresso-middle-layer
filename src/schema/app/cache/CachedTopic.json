@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2019-09/schema",
+  "type": "object",
+  "title": "CachedTopic",
+  "description": "A topic as stored in the well-known topics cache",
+  "additionalProperties": false,
+  "required": ["id", "language"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The unique identifier of the topic"
+    },
+    "language": {
+      "type": "string",
+      "description": "The language code of the topic"
+    },
+    "model": {
+      "type": "string",
+      "description": "ID of the model used to generate the topic"
+    },
+    "words": {
+      "type": "array",
+      "items": { "$ref": "../entities/TopicWord.json" },
+      "description": "Top N words associated with the topic"
+    },
+    "topicNumber": {
+      "type": "integer",
+      "description": "Topic number within its model"
+    },
+    "description": {
+      "type": "string",
+      "description": "Optional topic description"
+    },
+    "metadata": {
+      "type": "string",
+      "description": "Optional topic metadata"
+    },
+    "category": {
+      "type": "string",
+      "description": "Topic category assigned by the label-generation model"
+    },
+    "label": {
+      "type": "string",
+      "description": "Short human-readable topic label"
+    },
+    "longLabel": {
+      "type": "string",
+      "description": "Long-form English topic label"
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["high", "medium", "low"],
+      "description": "Confidence level of the generated label"
+    },
+    "representativeTerms": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Representative terms backing the generated topic label"
+    },
+    "generatedBy": {
+      "type": "string",
+      "description": "Attribution for the topic-label generation process"
+    },
+    "contentItemsCount": {
+      "type": "number",
+      "description": "Number of content items with this topic"
+    }
+  }
+}

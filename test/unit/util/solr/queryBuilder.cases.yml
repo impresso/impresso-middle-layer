@@ -53,10 +53,10 @@ cases:
         "query": {
           "bool": {
             "must": [
-              "entitySuggest:H.",
-              "entitySuggest:Allen",
-              "entitySuggest:Smith",
-              "entitySuggest:represen*"
+              "_text_:H.",
+              "_text_:Allen",
+              "_text_:Smith",
+              "_text_:represen*"
             ]
           }
         },
@@ -79,8 +79,8 @@ cases:
         "query": {
           "bool": {
             "must": [
-              "entitySuggest:Jacques",
-              "entitySuggest:Chira*"
+              "_text_:Jacques",
+              "_text_:Chira*"
             ]
           }
         },
@@ -100,7 +100,7 @@ cases:
       ]
     expected:
       {
-        "query": "entitySuggest:Jacques*",
+        "query": "_text_:Jacques*",
         "filter": [],
         "params": {}
       }
@@ -126,16 +126,16 @@ cases:
               {
                 "bool": {
                   "must": [
-                    "entitySuggest:Jacques",
-                    "entitySuggest:Chirac*"
+                    "_text_:Jacques",
+                    "_text_:Chirac*"
                   ]
                 }
               },
               {
                 "bool": {
                   "must": [
-                    "entitySuggest:Foo",
-                    "entitySuggest:Bar*"
+                    "_text_:Foo",
+                    "_text_:Bar*"
                   ]
                 }
               }
@@ -192,6 +192,25 @@ cases:
         "query": "*:*",
         "filter": [
           "ocrqa_f:[1 TO 10]"
+        ],
+        "params": {}
+      }
+
+  - group: "numericRange"
+    name: "with decimal string"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "ocrQuality",
+          "q": "0.1 TO 0.5"
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          "ocrqa_f:[0.1 TO 0.5]"
         ],
         "params": {}
       }
@@ -867,8 +886,11 @@ cases:
                 {
                   "bool": {
                     "should": [
-                      "pers_mentions:ab",
-                      "loc_mentions:ab"
+                      "pers_mention_ner_conf_dpfs:ab",
+                      "loc_mention_ner_conf_dpfs:ab",
+                      "org_mention_ner_conf_dpfs:ab",
+                      "pressagency_mention_ner_conf_dpfs:ab",
+                      "radiostation_mention_ner_conf_dpfs:ab"
                     ],
                     "minimum_should_match": 1
                   }
@@ -876,8 +898,11 @@ cases:
                 {
                   "bool": {
                     "should": [
-                      "pers_mentions:cd",
-                      "loc_mentions:cd"
+                      "pers_mention_ner_conf_dpfs:cd",
+                      "loc_mention_ner_conf_dpfs:cd",
+                      "org_mention_ner_conf_dpfs:cd",
+                      "pressagency_mention_ner_conf_dpfs:cd",
+                      "radiostation_mention_ner_conf_dpfs:cd"
                     ],
                     "minimum_should_match": 1
                   }
@@ -914,8 +939,11 @@ cases:
                 {
                   "bool": {
                     "should": [
-                      "pers_entities_dpfs:e-a",
-                      "loc_entities_dpfs:e-a"
+                      "pers_entity_ids_dpfs:e-a",
+                      "loc_entity_ids_dpfs:e-a",
+                      "org_entity_ids_dpfs:e-a",
+                      "pressagency_entity_ids_dpfs:e-a",
+                      "radiostation_entity_ids_dpfs:e-a"
                     ],
                     "minimum_should_match": 1
                   }
@@ -923,8 +951,11 @@ cases:
                 {
                   "bool": {
                     "should": [
-                      "pers_entities_dpfs:e-b",
-                      "loc_entities_dpfs:e-b"
+                      "pers_entity_ids_dpfs:e-b",
+                      "loc_entity_ids_dpfs:e-b",
+                      "org_entity_ids_dpfs:e-b",
+                      "pressagency_entity_ids_dpfs:e-b",
+                      "radiostation_entity_ids_dpfs:e-b"
                     ],
                     "minimum_should_match": 1
                   }
@@ -953,8 +984,11 @@ cases:
           {
             "bool": {
               "should": [
-                "pers_mentions:*",
-                "loc_mentions:*"
+                "pers_mention_ner_conf_dpfs:*",
+                "loc_mention_ner_conf_dpfs:*",
+                "org_mention_ner_conf_dpfs:*",
+                "pressagency_mention_ner_conf_dpfs:*",
+                "radiostation_mention_ner_conf_dpfs:*"
               ],
               "minimum_should_match": 1
             }
@@ -1095,7 +1129,7 @@ cases:
       {
         "query": "*:*",
         "filter": [
-          "pers_entities_dpfs:aida-0001-50-Poseidon_$28$film$29$"
+          "pers_entity_ids_dpfs:aida-0001-50-Poseidon_$28$film$29$"
         ],
         "params": {}
       }
@@ -1275,7 +1309,7 @@ cases:
       {
         "query": "*:*",
         "filter": [
-          "t_s:person"
+          "ner_entity_type_s:person"
         ],
         "params": {}
       }
@@ -1300,8 +1334,8 @@ cases:
           {
             "bool": {
               "should": [
-                "t_s:person",
-                "t_s:location"
+                "ner_entity_type_s:person",
+                "ner_entity_type_s:location"
               ],
               "minimum_should_match": 1
             }
@@ -1323,7 +1357,7 @@ cases:
       {
         "query": "*:*",
         "filter": [
-          "t_s:*"
+          "ner_entity_type_s:*"
         ],
         "params": {}
       }
@@ -1342,7 +1376,7 @@ cases:
       {
         "query": "*:*",
         "filter": [
-          "t_s:*"
+          "ner_entity_type_s:*"
         ],
         "params": {}
       }
@@ -1780,6 +1814,31 @@ cases:
       }
 
   - group: "embeddingKnnSimilarity"
+    name: "with SigLIP2 embedding vector for images index"
+    namespace: "images"
+    filters:
+      [
+        {
+          "type": "embedding",
+          "q": "siglip2-768:AAAAP5qZGT8zMzM/zcxMPw=="
+        }
+      ]
+    expected:
+      {
+        "query": {
+          "knn": {
+            "f": "siglip_emb_v768",
+            "topK": 10,
+            "query": "[0.5,0.6000000238418579,0.699999988079071,0.800000011920929]"
+          }
+        },
+        "filter": [],
+        "params": {
+          "hl": false
+        }
+      }
+
+  - group: "embeddingKnnSimilarity"
     name: "with embedding vector in array format"
     namespace: "search"
     filters:
@@ -1943,7 +2002,7 @@ cases:
           "q": "gte-768:zczMPc3MTD4="
         }
       ]
-    expectedError: "\"embeddingKnnSimilarity\" filter rule: unknown model \"gte-768\". Supported models: openclip-768, dinov2-1024"
+    expectedError: "\"embeddingKnnSimilarity\" filter rule: unknown model \"gte-768\". Supported models: openclip-768, dinov2-1024, siglip2-768"
 
   - group: "imageTypeValueOrLabel"
     name: "with label value (not mapped to Solr value)"

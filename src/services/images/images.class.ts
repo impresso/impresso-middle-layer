@@ -23,6 +23,8 @@ export const ImageSimilarityVectorField: keyof ImageDocument = 'dinov2_emb_v1024
 const OrderByParamToSolrFieldMap = {
   date: 'meta_date_dt asc',
   '-date': 'meta_date_dt desc',
+  readingOrder: 'reading_order_i asc',
+  '-readingOrder': 'reading_order_i desc',
 }
 type OrderByParam = keyof typeof OrderByParamToSolrFieldMap
 export const OrderByChoices: OrderByParam[] = Object.keys(OrderByParamToSolrFieldMap) as OrderByParam[]
@@ -102,6 +104,11 @@ export class Images implements ImageService {
         limit,
         offset,
         ...(sort != null ? { sort } : {}),
+        params: {
+          // NOTE: required to prevent solr from failing with a 500.
+          // No explanation.
+          hl: false,
+        },
       },
     })
 
@@ -136,11 +143,12 @@ export class Images implements ImageService {
   }
 }
 
-type EmbeddingField = keyof Pick<ImageDocument, 'openclip_emb_v768' | 'dinov2_emb_v1024'>
+type EmbeddingField = keyof Pick<ImageDocument, 'openclip_emb_v768' | 'dinov2_emb_v1024' | 'siglip_emb_v768'>
 
 const EmbeddingsFieldsWithModelTag: [EmbeddingField, string][] = [
   ['openclip_emb_v768', 'openclip-768'],
   ['dinov2_emb_v1024', 'dinov2-1024'],
+  ['siglip_emb_v768', 'siglip2-768'],
 ]
 
 /**
