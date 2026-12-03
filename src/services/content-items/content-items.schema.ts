@@ -22,6 +22,18 @@ export const includeTranscriptParameter = {
   description: 'Whether to include transcript in the response (default: `false`)',
 } satisfies MethodParameter
 
+export const includeUserAccessRightsParameter = {
+  in: 'query',
+  name: 'include_user_access_rights',
+  required: false,
+  schema: {
+    type: 'boolean',
+    default: false,
+  },
+  description:
+    'Whether to include the user access rights (`access.userAccessRights`) in the response (default: `false`)',
+} satisfies MethodParameter
+
 const findParameters: MethodParameter[] = [
   {
     in: 'query',
@@ -48,7 +60,7 @@ const findParameters: MethodParameter[] = [
   ...getStandardParameters({ method: 'find' }),
 ]
 
-const getParameters: MethodParameter[] = [includeEmbeddingsParameter]
+const getParameters: MethodParameter[] = [includeEmbeddingsParameter, includeUserAccessRightsParameter]
 
 /**
  * NOTE: Keep this in sync with validators in search.hooks.ts
