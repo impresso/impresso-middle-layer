@@ -6,6 +6,7 @@ import { paramsValidator } from '@/services/search/search.validators.js'
 import {
   includeEmbeddingsParameter,
   includeTranscriptParameter,
+  includeUserAccessRightsParameter,
 } from '@/services/content-items/content-items.schema.js'
 
 const parameterQ: MethodParameter = {
@@ -78,6 +79,7 @@ const findParametersPublicApi: MethodParameter[] = [
   filtersQueryParameter,
   includeEmbeddingsParameter,
   includeTranscriptParameter,
+  includeUserAccessRightsParameter,
   ...getStandardParameters({ method: 'find' }),
 ]
 

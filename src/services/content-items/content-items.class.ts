@@ -163,6 +163,7 @@ interface FindQuery {
   requestOriginalPath?: boolean
   include_embeddings?: boolean
   include_transcript?: boolean
+  include_user_access_rights?: boolean
   term?: string
   nextCursorMark?: string
 }
@@ -186,6 +187,7 @@ interface WithOriginalQuery {
 
 interface GetQueryParams {
   include_embeddings?: boolean
+  include_user_access_rights?: boolean
 }
 export type GetParams = Params<GetQueryParams> & WithUser & AsPublicApiMixin
 export type FindParams = Params<FindQuery> & WithUser & FindFlExtra & AsPublicApiMixin & WithOriginalQuery
