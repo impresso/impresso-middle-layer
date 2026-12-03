@@ -24,6 +24,11 @@ const eachFilterValidator: ValidationRules<Filter & { daterange: string; uid: st
     min_length: 1,
     max_length: 6000,
   },
+  label: {
+    required: false,
+    max_length: 100,
+    fn: value => typeof value === 'string',
+  },
   // langs: {
   //   before: (d) => {
   //     if (typeof d === 'string') {
