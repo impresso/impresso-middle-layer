@@ -26,7 +26,7 @@ export const rateLimitCheck = (resource: string) => async (context: HookContext<
 
   const userId: string = context.params?.user?.uid
   if (userId == null) {
-    logger.warn('Cannot rate limit unauthenticated request')
+    logger.debug('Cannot rate limit unauthenticated request')
     return
   }
 
@@ -79,7 +79,7 @@ export const rollbackRateLimit = (resource: string) => async (context: HookConte
 
   const userId: string = context.params?.user?.uid
   if (userId == null) {
-    logger.warn('Cannot rollback rate limit for unauthenticated requests')
+    logger.debug('Cannot rollback rate limit for unauthenticated requests')
     return
   }
 

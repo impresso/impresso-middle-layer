@@ -433,7 +433,7 @@ const queryWithCommonParams =
     }
     // transform page in corresponding SKIP. Page is 1-n.
     if (originObject.page) {
-      logger.warn(`DEPRECATED query parameter "page" used in url: ${context.path} `)
+      logger.info(`DEPRECATED query parameter "page" used in url: ${context.path} `)
 
       const page = Math.max(1, parseInt(originObject.page, 10))
       // transform in skip and offsets. E.G page=4 when limit = 10
@@ -443,7 +443,7 @@ const queryWithCommonParams =
     } else if (originObject.offset) {
       params.offset = Math.max(0, parseInt(originObject.offset, 10))
     } else if (originObject.skip) {
-      logger.warn(`DEPRECATED auery parameter "skip" used in url: ${context.path} `)
+      logger.info(`DEPRECATED query parameter "skip" used in url: ${context.path} `)
       params.offset = Math.max(0, parseInt(originObject.skip, 10))
     }
 

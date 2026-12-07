@@ -31,7 +31,7 @@ export default function (app) {
       // pass neo4j session to app
     })
     .catch(err => {
-      logger.debug(`Neo4j connection error! ${err.code}`)
+      logger.error(`Neo4j connection error! ${err.code}`)
     })
 }
 
