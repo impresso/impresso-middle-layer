@@ -97,7 +97,7 @@ export default (app: ImpressoApplication) => {
   const config = app.get('celery')
   // wait for redis to be ready
   if (!config?.enable) {
-    logger.warn('Celery: disabled.')
+    logger.info('Celery: disabled.')
     app.set('celeryClient', undefined)
   } else {
     try {

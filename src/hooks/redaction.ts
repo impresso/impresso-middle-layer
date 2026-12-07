@@ -5,8 +5,10 @@ import { ImpressoApplication } from '@/types.js'
 import { Redactable, RedactionPolicy, redactObject } from '@/util/redaction.js'
 import { SlimUser } from '@/authentication.js'
 import { AuthorizationBitmapsDTO, AuthorizationBitmapsKey, isAuthorizationBitmapsDTO } from '@/models/authorization.js'
+import type { ContentItemUserAccessRights } from '@/models/generated/app/entities/contentItem.js'
 import { BufferUserPlanGuest } from '@/models/user-bitmap.model.js'
 import { OpenPermissions, bitmapsAlign as bitmapsAlignCheck } from '@/util/bigint.js'
+import { isTrue } from '@/util/queryParameters.js'
 
 const logger = getLogger(['hooks', 'redaction'])
 
@@ -159,6 +161,61 @@ const authBitmapExtractor = (redactable: Redactable, kind: keyof AuthorizationBi
 export const unlessHasPermission = (kind: keyof AuthorizationBitmapsDTO): RedactCondition => {
   return (context, redactable) => {
     return !bitmapsAlign(context, redactable, x => authBitmapExtractor(x, kind))
+  }
+}
+
+/**
+ * Query parameter used to opt in to receiving the content item user access
+ * rights (`access.userAccessRights`) in the public API. They are not returned
+ * by default.
+ */
+export const IncludeUserAccessRightsQueryParameter = 'include_user_access_rights'
+
+/**
+ * Resolve the access rights of the currently authenticated user for a single
+ * content item (or any redactable object carrying authorization bitmaps under
+ * the `AuthorizationBitmapsKey` or legacy `bitmap*` keys).
+ *
+ * Every right is the result of the alignment of the item bitmap with the user
+ * plan bitmap; quota is not taken into account here.
+ */
+export const resolveUserAccessRights = (
+  context: BitMapsAlignContext,
+  redactable?: Redactable
+): ContentItemUserAccessRights => {
+  return {
+    explore: bitmapsAlign(context, redactable, x => authBitmapExtractor(x, 'explore')),
+    getTranscript: bitmapsAlign(context, redactable, x => authBitmapExtractor(x, 'getTranscript')),
+    getImages: bitmapsAlign(context, redactable, x => authBitmapExtractor(x, 'getImages')),
+  }
+}
+
+/**
+ * After hook that attaches `access.userAccessRights` — the access rights of the
+ * currently authenticated user — to every content item in the result. Works
+ * with `find` results (a `FindResponse` with a `data` array) and `get` results
+ * (a single item).
+ *
+ * Used in the public API only; the raw authorization bitmaps remain redacted.
+ */
+export const attachUserAccessRights = <S>(): HookFunction<ImpressoApplication, S> => {
+  return async context => {
+    if (context.type != 'after')
+      throw new Error('The attachUserAccessRights hook should be used as an after hook only')
+
+    // user access rights are opt-in via the `include_user_access_rights` query
+    // parameter; they are not returned by default
+    const { query } = (context.params ?? {}) as { query?: Record<string, unknown> }
+    if (!isTrue(query?.[IncludeUserAccessRightsQueryParameter])) return context
+
+    if (context.result != null) {
+      const result = context.result as Record<string, any>
+      const items: Redactable[] = Array.isArray(result.data) ? result.data : [result as Redactable]
+      for (const item of items) {
+        item.access = { ...(item.access ?? {}), userAccessRights: resolveUserAccessRights(context, item) }
+      }
+    }
+    return context
   }
 }
 

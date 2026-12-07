@@ -17,6 +17,7 @@ import {
   redactResponseDataItem,
   unlessHasPermission,
   unlessHasPermissionAndWithinQuota,
+  attachUserAccessRights,
 } from '@/hooks/redaction.js'
 import { filtersToSolrQuery, termToSolrFilter } from '@/hooks/search.js'
 import { transformResponse, transformResponseDataItem } from '@/hooks/transformation.js'
@@ -84,6 +85,7 @@ interface Params {
   order_by?: string | string[]
   include_embeddings?: boolean
   include_transcript?: boolean
+  include_user_access_rights?: boolean
   term?: string
   nextCursorMark?: string
 }
@@ -108,6 +110,9 @@ export const contentItemsAfterFindHooks: HookFunction<ImpressoApplication, Conte
 
   ...inPublicApiOrWhen(
     [
+      // Attach the access rights of the current user (bitmap alignment, no
+      // quota) to every item.
+      attachUserAccessRights(),
       redactResponseDataItem(contentItemBlanketRedactionPolicyPublicApi),
       // NOTE: Do not check quota in find - transcript is not included
       redactResponseDataItem(
@@ -162,6 +167,11 @@ export default {
           defaultValue: 'false',
           transform: d => String(d) === 'true',
         },
+        include_user_access_rights: {
+          required: false,
+          defaultValue: 'false',
+          transform: d => String(d) === 'true',
+        },
         term: {
           required: false,
           min_length: 1,
@@ -186,6 +196,9 @@ export default {
     find: contentItemsAfterFindHooks,
     get: [
       ...inPublicApi([
+        // Attach the access rights of the current user (bitmap alignment, no
+        // quota) to the item.
+        attachUserAccessRights(),
         redactResponse(contentItemBlanketRedactionPolicyPublicApi),
         redactResponse(
           contentItemUnauthorisedRedactionPolicyPublicApi,

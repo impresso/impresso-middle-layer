@@ -543,6 +543,7 @@ export interface ContentItemAccessRights {
    */
   copyrightLabel?: string;
   accessBitmaps?: ContentItemAccessBitmaps;
+  userAccessRights?: ContentItemUserAccessRights;
   [k: string]: unknown;
 }
 /**
@@ -565,6 +566,23 @@ export interface ContentItemAccessBitmaps {
    * Bitmap for get audio access. As bytes.
    */
   getAudio?: string;
+}
+/**
+ * Effective access rights of the currently authenticated user for this content item.
+ */
+export interface ContentItemUserAccessRights {
+  /**
+   * Whether the current user can explore this content item (metadata and search results context) in the web application.
+   */
+  explore: boolean;
+  /**
+   * Whether the current user can download the transcript (title and content) of this content item.
+   */
+  getTranscript: boolean;
+  /**
+   * Whether the current user can download the images (facsimile, IIIF thumbnails and regions) of this content item.
+   */
+  getImages: boolean;
 }
 
 
