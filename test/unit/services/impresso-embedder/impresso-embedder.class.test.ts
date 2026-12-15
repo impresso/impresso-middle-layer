@@ -29,21 +29,23 @@ class RecordingFetchClient implements IFetchClient {
 
 describe('ImpressoImageEmbeddingService', () => {
   const cases = [
-    { searchTarget: 'image', model: undefined, path: '/dinov2/', tag: 'dinov2-1024' },
-    { searchTarget: 'image', model: 'dinov2-1024', path: '/dinov2/', tag: 'dinov2-1024' },
-    { searchTarget: 'multimodal', model: undefined, path: '/openclip-image/', tag: 'openclip-768' },
-    { searchTarget: 'multimodal', model: 'openclip-768', path: '/openclip-image/', tag: 'openclip-768' },
-    { searchTarget: 'multimodal', model: 'siglip2-768', path: '/siglip2-image/', tag: 'siglip2-768' },
+    { searchTarget: 'image', model: undefined, v2Model: 'dinov2', tag: 'dinov2-1024' },
+    { searchTarget: 'image', model: 'dinov2-1024', v2Model: 'dinov2', tag: 'dinov2-1024' },
+    { searchTarget: 'multimodal', model: undefined, v2Model: 'openclip', tag: 'openclip-768' },
+    { searchTarget: 'multimodal', model: 'openclip-768', v2Model: 'openclip', tag: 'openclip-768' },
+    { searchTarget: 'multimodal', model: 'siglip2-768', v2Model: 'siglip2', tag: 'siglip2-768' },
   ] as const
 
-  cases.forEach(({ searchTarget, model, path, tag }) => {
+  cases.forEach(({ searchTarget, model, v2Model, tag }) => {
     it(`uses ${tag} for searchTarget=${searchTarget}, model=${model ?? '(default)'}`, async () => {
       const client = new RecordingFetchClient()
       const service = new ImpressoImageEmbeddingService({ baseUrl: BaseUrl, client })
 
       const result = await service.create({ searchTarget, bytes: 'abc', ...(model != null ? { model } : {}) })
 
-      assert.deepEqual(client.requests, [{ url: `${BaseUrl}${path}`, body: { bytes: 'abc' } }])
+      assert.deepEqual(client.requests, [
+        { url: `${BaseUrl}/v2/embeddings/image/`, body: { model: v2Model, bytes_b64: 'abc' } },
+      ])
       assert.equal(result.embedding, vectorToCanonicalEmbedding(Vector, tag))
     })
   })
@@ -59,19 +61,21 @@ describe('ImpressoImageEmbeddingService', () => {
 
 describe('ImpressoTextEmbeddingService', () => {
   const cases = [
-    { searchTarget: 'multimodal', model: undefined, path: '/openclip-text/', tag: 'openclip-768' },
-    { searchTarget: 'multimodal', model: 'openclip-768', path: '/openclip-text/', tag: 'openclip-768' },
-    { searchTarget: 'multimodal', model: 'siglip2-768', path: '/siglip2-text/', tag: 'siglip2-768' },
+    { searchTarget: 'multimodal', model: undefined, v2Model: 'openclip', tag: 'openclip-768' },
+    { searchTarget: 'multimodal', model: 'openclip-768', v2Model: 'openclip', tag: 'openclip-768' },
+    { searchTarget: 'multimodal', model: 'siglip2-768', v2Model: 'siglip2', tag: 'siglip2-768' },
   ] as const
 
-  cases.forEach(({ searchTarget, model, path, tag }) => {
+  cases.forEach(({ searchTarget, model, v2Model, tag }) => {
     it(`uses ${tag} for searchTarget=${searchTarget}, model=${model ?? '(default)'}`, async () => {
       const client = new RecordingFetchClient()
       const service = new ImpressoTextEmbeddingService({ baseUrl: BaseUrl, client })
 
       const result = await service.create({ searchTarget, text: 'a building', ...(model != null ? { model } : {}) })
 
-      assert.deepEqual(client.requests, [{ url: `${BaseUrl}${path}`, body: { data: 'a building' } }])
+      assert.deepEqual(client.requests, [
+        { url: `${BaseUrl}/v2/embeddings/text/`, body: { model: v2Model, data: 'a building' } },
+      ])
       assert.equal(result.embedding, vectorToCanonicalEmbedding(Vector, tag))
     })
   })
@@ -87,7 +91,7 @@ describe('ImpressoTextEmbeddingService', () => {
     const result = await service.create({ searchTarget: 'text', text: 'a building' })
 
     assert.deepEqual(client.requests, [
-      { url: `${BaseUrl}/text-embedder/`, body: { data: 'a building', vector_dimensions: 256 } },
+      { url: `${BaseUrl}/v2/embeddings/text/`, body: { model: 'gte', data: 'a building', dimensions: 256 } },
     ])
     assert.equal(result.embedding, vectorToCanonicalEmbedding(Vector, 'gte-256'))
   })
