@@ -106,7 +106,11 @@ indexes:
         rule: value
         destination: filter
       mention:
-        # multiple fields per one filter
+        # Mention surfaces are free text ("Marie Tissot"). `phraseValue` behaves like
+        # `value` (an empty q matches any mention, `precision` is not consulted) but
+        # emits a multi-word value as a phrase; unquoted, Solr rejected every word after
+        # the first with "no field name specified in query and no default specified via
+        # 'df' param".
         field:
           [
             pers_mention_ner_conf_dpfs,
@@ -115,7 +119,7 @@ indexes:
             pressagency_mention_ner_conf_dpfs,
             radiostation_mention_ner_conf_dpfs,
           ]
-        rule: value
+        rule: phraseValue
       entity:
         field:
           [
@@ -272,9 +276,9 @@ indexes:
         rule: value
         destination: filter
       mention:
-        # multiple fields per one filter
+        # multiple fields per one filter; `phraseValue` for the same reason as in the search index
         field: [pers_mentions, loc_mentions, nag_mentions]
-        rule: value
+        rule: phraseValue
       entity:
         field: [pers_entities_dpfs, loc_entities_dpfs, nag_entities_dpfs]
         rule: idValue

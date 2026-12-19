@@ -230,6 +230,49 @@ describe('filtersToSolr', () => {
         '(title_txt_fr:* OR title_txt_de:* OR title_txt_en:* OR title_txt_it:* OR title_txt_es:* OR title_txt_nl:* OR title_txt:*)'
       )
     })
+
+  })
+
+  // `mention` surfaces are free text: `phraseValue` phrases multi-word values
+  // (the production 400) while otherwise behaving like `value`.
+  describe('handles "phraseValue" filter', () => {
+    it('mention with multiple fields', () => {
+      const filter = {
+        q: ['ab', 'cd'],
+        type: 'mention',
+      }
+      const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
+      assert.equal(query, '((pers_mention_ner_conf_dpfs:ab OR loc_mention_ner_conf_dpfs:ab OR org_mention_ner_conf_dpfs:ab OR pressagency_mention_ner_conf_dpfs:ab OR radiostation_mention_ner_conf_dpfs:ab) OR (pers_mention_ner_conf_dpfs:cd OR loc_mention_ner_conf_dpfs:cd OR org_mention_ner_conf_dpfs:cd OR pressagency_mention_ner_conf_dpfs:cd OR radiostation_mention_ner_conf_dpfs:cd))')
+    })
+
+    it('mention with multi-word surface and exact precision', () => {
+      const filter = {
+        q: ['Marie Tissot'],
+        type: 'mention',
+        precision: 'exact',
+      } satisfies Filter
+      const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
+      assert.equal(query, '(pers_mention_ner_conf_dpfs:"Marie Tissot" OR loc_mention_ner_conf_dpfs:"Marie Tissot" OR org_mention_ner_conf_dpfs:"Marie Tissot" OR pressagency_mention_ner_conf_dpfs:"Marie Tissot" OR radiostation_mention_ner_conf_dpfs:"Marie Tissot")')
+    })
+
+    it('mention with soft precision is ignored', () => {
+      const filter = {
+        q: 'Marie Tissot',
+        type: 'mention',
+        precision: 'soft',
+      } satisfies Filter
+      const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
+      assert.equal(query, '(pers_mention_ner_conf_dpfs:"Marie Tissot" OR loc_mention_ner_conf_dpfs:"Marie Tissot" OR org_mention_ner_conf_dpfs:"Marie Tissot" OR pressagency_mention_ner_conf_dpfs:"Marie Tissot" OR radiostation_mention_ner_conf_dpfs:"Marie Tissot")')
+    })
+
+    it('mention with empty array', () => {
+      const filter = {
+        q: [],
+        type: 'mention',
+      }
+      const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
+      assert.equal(query, '(pers_mention_ner_conf_dpfs:* OR loc_mention_ner_conf_dpfs:* OR org_mention_ner_conf_dpfs:* OR pressagency_mention_ner_conf_dpfs:* OR radiostation_mention_ner_conf_dpfs:*)')
+    })
   })
 
   describe('handles "dateRange" filter', () => {
@@ -357,15 +400,6 @@ describe('filtersToSolr', () => {
       assert.equal(query, '(lg_s:en OR lg_s:fr)')
     })
 
-    it('with multiple fields', () => {
-      const filter = {
-        q: ['ab', 'cd'],
-        type: 'mention',
-      }
-      const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-      assert.equal(query, '((pers_mention_ner_conf_dpfs:ab OR loc_mention_ner_conf_dpfs:ab OR org_mention_ner_conf_dpfs:ab OR pressagency_mention_ner_conf_dpfs:ab OR radiostation_mention_ner_conf_dpfs:ab) OR (pers_mention_ner_conf_dpfs:cd OR loc_mention_ner_conf_dpfs:cd OR org_mention_ner_conf_dpfs:cd OR pressagency_mention_ner_conf_dpfs:cd OR radiostation_mention_ner_conf_dpfs:cd))')
-    })
-
     it('with and/or fields', () => {
       const filter = {
         q: ['e-a', 'e-b'],
@@ -377,15 +411,6 @@ describe('filtersToSolr', () => {
         query,
         '((pers_entity_ids_dpfs:e-a OR loc_entity_ids_dpfs:e-a OR org_entity_ids_dpfs:e-a OR pressagency_entity_ids_dpfs:e-a OR radiostation_entity_ids_dpfs:e-a) AND (pers_entity_ids_dpfs:e-b OR loc_entity_ids_dpfs:e-b OR org_entity_ids_dpfs:e-b OR pressagency_entity_ids_dpfs:e-b OR radiostation_entity_ids_dpfs:e-b))'
       )
-    })
-
-    it('with empty array', () => {
-      const filter = {
-        q: [],
-        type: 'mention',
-      }
-      const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-      assert.equal(query, '(pers_mention_ner_conf_dpfs:* OR loc_mention_ner_conf_dpfs:* OR org_mention_ner_conf_dpfs:* OR pressagency_mention_ner_conf_dpfs:* OR radiostation_mention_ner_conf_dpfs:*)')
     })
 
     it('with empty string', () => {
