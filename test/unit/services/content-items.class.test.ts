@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { ContentItemService } from '@/services/content-items/content-items.class.js'
 
-// The service reads `embeddings` config; leaving it unset exercises the defaults.
+// The service reads `embeddings` and `media` config; leaving them unset exercises the defaults.
 const appGet = (key: string) => {
   if (key === 'embeddings') return undefined
+  if (key === 'media') return undefined
   throw new Error(`Unexpected app.get('${key}') in test`)
 }
 
