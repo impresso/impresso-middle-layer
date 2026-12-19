@@ -37,7 +37,7 @@ import { IFragmentsAndHighlights } from './articles.model.js'
 import { getContentItemMatches } from '@/services/search/search.extractors.js'
 import { parsePlainsField, WithScore } from '@/util/solr/index.js'
 import { vectorToCanonicalEmbedding } from '@/services/impresso-embedder/impresso-embedder.class.js'
-import { EmbeddingsConfig } from './generated/app/configuration.js'
+import { EmbeddingsConfig, MediaConfig } from './generated/app/configuration.js'
 import { DefaultTextEmbeddingsConfig } from '@/util/configuration.js'
 import { EntityMentionFields, getContentItemMentions } from '@/util/solr/entityMentions.js'
 import { isEmpty } from 'lodash-es'
@@ -271,10 +271,16 @@ export const asObjectOrUndefined = (value: Record<string, unknown>): Record<stri
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
 }
 
-const buildAudioFileUrl = (recordId: string, partnerId: string): string => {
+const buildAudioFileUrl = (
+  recordId: string,
+  partnerId: string,
+  media: Pick<MediaConfig, 'host' | 'path'> | undefined
+): string => {
   const idParts = recordId.split('-')
   const idPrefix = idParts.slice(0, idParts.length - 1).join('/')
-  return `https://dev.impresso-project.ch/media/audio/${partnerId}/${idPrefix}/${recordId}.mp3`
+  const host = media?.host ?? 'https://dev.impresso-project.ch'
+  const path = media?.path ?? '/media'
+  return `${host}${path}/audio/${partnerId}/${idPrefix}/${recordId}.mp3`
 }
 
 /**
@@ -309,7 +315,7 @@ export const extractFirstAvailableValue = <T>(value: T | T[] | undefined | null)
  */
 export const toContentItem = (
   doc: WithScore<AllDocumentFields | SlimDocumentFields>,
-  { maxScore }: { maxScore?: number } = {},
+  { maxScore, media }: { maxScore?: number; media?: Pick<MediaConfig, 'host' | 'path'> } = {},
   embeddingsConfig?: EmbeddingsConfig
 ): ContentItem => {
   const regionCoordinates = asList<PageRegionCoordintates>(parsePlainsField(doc, 'rc_plains'))
@@ -413,7 +419,7 @@ export const toContentItem = (
           id: recordId,
           number: doc.record_nb_is?.[idx],
           audioSegmentsLocators,
-          audioFileUrl: buildAudioFileUrl(recordId, doc.meta_partnerid_s!),
+          audioFileUrl: buildAudioFileUrl(recordId, doc.meta_partnerid_s!, media),
           // utterancesLocators,
         } satisfies ContentItemAudioRecord
       }),

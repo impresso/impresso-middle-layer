@@ -173,6 +173,7 @@ const ruleRegistry: Record<string, Rule> = {
   numericRange: { accepts: ['string'] },
   dateRange: { accepts: ['string'] },
   value: { accepts: ['string', 'string[]'] },
+  phraseValue: { accepts: ['string', 'string[]'] },
   idValue: { accepts: ['string', 'string[]'] },
   capitalisedValue: { accepts: ['string'] },
   imageTypeValueOrLabel: { accepts: ['string'] },
@@ -251,6 +252,32 @@ function fieldsFor(field: Field): string[] {
 /** Escape characters that have special meaning in Solr query syntax. */
 function escapeValue(value: string): string {
   return value.replace(SOLR_SPECIAL_CHARACTERS, character => `\\${character}`)
+}
+
+/** Escape Solr special characters and embedded double quotes in a value. */
+function escapeTerm(value: string): string {
+  return escapeValue(value).replace(/"/g, '\\"')
+}
+
+/** Re-emit an already quoted phrase (`QUOTED_PHRASE_PATTERN` match) with embedded quotes escaped. */
+function quotedPhrase(match: RegExpMatchArray): string {
+  const phrase = match[1].replace(/"/g, '\\"')
+  return `"${phrase}"${match[2] ?? ''}`
+}
+
+/**
+ * Value transformer for free-text fields (the `phraseValue` rule). Behaves like
+ * `escapeValue`, except that a value containing whitespace is wrapped in double
+ * quotes so Solr matches it as a phrase instead of parsing every word after the
+ * first as a fieldless term ("no field name specified in query and no default
+ * specified via 'df' param"). Already-quoted phrases are kept.
+ */
+function phraseValue(value: string): string {
+  const trimmed = value.trim()
+  const quoted = trimmed.match(QUOTED_PHRASE_PATTERN)
+  if (quoted) return quotedPhrase(quoted)
+  const escaped = escapeTerm(trimmed)
+  return WHITESPACE_PATTERN.test(trimmed) ? `"${escaped}"` : escaped
 }
 
 /**
@@ -429,13 +456,9 @@ function buildStringNode(filter: Filter, field: Field): SolrQueryNode {
     // Already-quoted phrases keep their quoting (and optional fuzzy suffix);
     // embedded quotes are escaped.
     const quoted = trimmed.match(QUOTED_PHRASE_PATTERN)
-    if (quoted) {
-      const phrase = quoted[1].replace(/"/g, '\\"')
-      const fuzzySuffix = quoted[2] ?? ''
-      return `"${phrase}"${fuzzySuffix}`
-    }
+    if (quoted) return quotedPhrase(quoted)
 
-    const escaped = escapeValue(trimmed).replace(/"/g, '\\"')
+    const escaped = escapeTerm(trimmed)
 
     if (filter.precision === 'soft') {
       // Any term may match.
@@ -596,6 +619,9 @@ function buildNode(
 
     case 'idValue':
       return valuesNode(filter, field, value => escapeIdValue(unescapeIdValue(value)))
+
+    case 'phraseValue':
+      return valuesNode(filter, field, phraseValue)
 
     case 'capitalisedValue':
       return valuesNode(filter, field, value => escapeValue(value.charAt(0).toUpperCase() + value.slice(1)))

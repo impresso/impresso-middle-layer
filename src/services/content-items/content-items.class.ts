@@ -53,7 +53,7 @@ import { QueueService } from '@/internalServices/queue.js'
 import { AccessMethod, ContentItemAccessLogEntry, getVectorLogService } from '@/internalServices/vectorLog.js'
 import { Filter } from 'impresso-jscommons'
 import { isTrue } from '@/util/queryParameters.js'
-import { EmbeddingsConfig } from '@/models/generated/app/configuration.js'
+import { EmbeddingsConfig, MediaConfig } from '@/models/generated/app/configuration.js'
 import { CachedTopic } from '@/models/generated/app/cache.js'
 
 const DefaultLimit = 10
@@ -417,10 +417,11 @@ const withTextLabels =
 export const toContentItemWithMatches = (
   fragmentsAndHighlights: IFragmentsAndHighlights,
   maxScore?: number,
-  embedingsConfig?: EmbeddingsConfig
+  embedingsConfig?: EmbeddingsConfig,
+  media?: Pick<MediaConfig, 'host' | 'path'>
 ) => {
   return (doc: AllDocumentFields): ContentItem => {
-    const contentItem = toContentItem(doc, { maxScore }, embedingsConfig)
+    const contentItem = toContentItem(doc, { maxScore, media }, embedingsConfig)
     const matches = getContentItemMatches(contentItem, doc.pp_plain, fragmentsAndHighlights)
 
     return {
@@ -587,9 +588,10 @@ export class ContentItemService implements IContentItemService {
     })
 
     const embeddingsConfig = this.app.get('embeddings')
+    const media = this.app.get('media')
 
     const contentItems = (results.response?.docs ?? ([] as SlimDocumentFields[]))
-      .map(d => toContentItem(d, { maxScore: results.response?.maxScore }, embeddingsConfig))
+      .map(d => toContentItem(d, { maxScore: results.response?.maxScore, media }, embeddingsConfig))
       .map(item => withMatches(item, results))
 
     // get data enrichment items
@@ -734,7 +736,8 @@ export class ContentItemService implements IContentItemService {
       toContentItemWithMatches(
         result.response as IFragmentsAndHighlights,
         result?.response?.maxScore,
-        this.app.get('embeddings')
+        this.app.get('embeddings'),
+        this.app.get('media')
       )
     ) ?? [])?.[0]
 

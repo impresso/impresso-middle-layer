@@ -11,7 +11,7 @@ import { SolrNamespace, SolrNamespaces } from '@/solr.js'
 import { InvalidArgumentError } from '@/util/error.js'
 import { invertRecord } from '@/util/fn.js'
 import capitalisedValueFilterBuilder from '@/util/solr/filterBuilders/capitalisedValue.js'
-import { escapeValue, idValueBuilder, valueBuilder } from '@/util/solr/filterBuilders/value.js'
+import { escapeValue, idValueBuilder, phraseValueBuilder, valueBuilder } from '@/util/solr/filterBuilders/value.js'
 import { readFileSync } from 'fs'
 import { dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -521,6 +521,7 @@ const FiltersHandlers = Object.freeze({
   string: reduceStringFiltersToSolr,
   dateRange: reduceDaterangeFiltersToSolr,
   value: valueBuilder,
+  phraseValue: phraseValueBuilder,
   idValue: idValueBuilder,
   regex: reduceRegexFiltersToSolr,
   capitalisedValue: capitalisedValueFilterBuilder,
