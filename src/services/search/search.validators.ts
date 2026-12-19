@@ -2,7 +2,7 @@ import { utils, REGEX_UID, REGEX_UIDS, ValidationRules } from '@/hooks/params.js
 import { SolrMappings, FilterTypes, Contexts, Operators, Precision } from '@/data/constants.js'
 import { Filter } from 'impresso-jscommons'
 
-const eachFilterValidator: ValidationRules<Filter & { daterange: string; uid: string }> = {
+const eachFilterValidator: ValidationRules<Filter & { daterange: string; uid: string; label: string }> = {
   context: {
     choices: Contexts,
     defaultValue: 'include',

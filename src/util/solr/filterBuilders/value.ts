@@ -18,6 +18,37 @@ export const valueBuilder: FilterBuilderFn = (filters: Filter[], filterField: Fi
   )
 }
 
+/** A value already wrapped in double quotes, optionally with a fuzzy suffix, e.g. `"foo bar"~2`. */
+const QuotedPhrasePattern = /^"(.*)"(~[12345])?$/
+
+/**
+ * Like `escapeString`, but a value containing whitespace is wrapped in double quotes
+ * so Solr matches it as a phrase (`field:"Marie Tissot"`) instead of parsing every
+ * word after the first as a fieldless term. Already-quoted phrases are kept.
+ */
+export const escapePhraseValue = (value: string): string => {
+  const trimmed = value.trim()
+  const quoted = trimmed.match(QuotedPhrasePattern)
+  if (quoted) return `"${escapeString(quoted[1]).replace(/"/g, '\\"')}"${quoted[2] ?? ''}`
+  const escaped = escapeString(trimmed).replace(/"/g, '\\"')
+  return /\s/.test(trimmed) ? `"${escaped}"` : escaped
+}
+
+/**
+ * Same as `valueBuilder`, but multi-word values are emitted as a phrase
+ * (see `escapePhraseValue`). Used for free-text fields such as mention surfaces.
+ */
+export const phraseValueBuilder: FilterBuilderFn = (filters: Filter[], filterField: FilterField, ruleName: string) => {
+  return baseFilterBuilderFn(
+    filters,
+    filterField,
+    ruleName,
+    escapePhraseValue,
+    defaultItemBuilder,
+    noPrefixFilterFieldConverter
+  )
+}
+
 /**
  * Escapes non-alphanumeric characters
  * by percent-encoding them. Alphanumeric characters remain intact.

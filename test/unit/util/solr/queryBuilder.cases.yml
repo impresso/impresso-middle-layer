@@ -598,6 +598,284 @@ cases:
         "params": {}
       }
 
+  # `mention` surfaces are free text; the `phraseValue` rule phrases multi-word values
+  # (the production 400) while otherwise behaving like `value`.
+  - group: "phraseValue"
+    name: "mention with multiple fields"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "mention",
+          "q": [
+            "ab",
+            "cd"
+          ]
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "should": [
+                {
+                  "bool": {
+                    "should": [
+                      "pers_mention_ner_conf_dpfs:ab",
+                      "loc_mention_ner_conf_dpfs:ab",
+                      "org_mention_ner_conf_dpfs:ab",
+                      "pressagency_mention_ner_conf_dpfs:ab",
+                      "radiostation_mention_ner_conf_dpfs:ab"
+                    ],
+                    "minimum_should_match": 1
+                  }
+                },
+                {
+                  "bool": {
+                    "should": [
+                      "pers_mention_ner_conf_dpfs:cd",
+                      "loc_mention_ner_conf_dpfs:cd",
+                      "org_mention_ner_conf_dpfs:cd",
+                      "pressagency_mention_ner_conf_dpfs:cd",
+                      "radiostation_mention_ner_conf_dpfs:cd"
+                    ],
+                    "minimum_should_match": 1
+                  }
+                }
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  - group: "phraseValue"
+    name: "mention with multi-word surface and exact precision"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "mention",
+          "q": [
+            "Marie Tissot"
+          ],
+          "precision": "exact"
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "should": [
+                "pers_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "loc_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "org_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "pressagency_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "radiostation_mention_ner_conf_dpfs:\"Marie Tissot\""
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  - group: "phraseValue"
+    name: "mention with multi-word surface without precision"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "mention",
+          "q": "Marie Tissot"
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "should": [
+                "pers_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "loc_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "org_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "pressagency_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "radiostation_mention_ner_conf_dpfs:\"Marie Tissot\""
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  # `precision` is not consulted by `phraseValue` (as before the fix, when the
+  # `value` rule ignored it); the frontend always sends "exact" for mentions.
+  - group: "phraseValue"
+    name: "mention with soft precision is ignored"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "mention",
+          "q": "Marie Tissot",
+          "precision": "soft"
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "should": [
+                "pers_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "loc_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "org_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "pressagency_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "radiostation_mention_ner_conf_dpfs:\"Marie Tissot\""
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  - group: "phraseValue"
+    name: "mention with pre-quoted surface keeps its quoting"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "mention",
+          "q": "\"Marie Tissot\""
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "should": [
+                "pers_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "loc_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "org_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "pressagency_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "radiostation_mention_ner_conf_dpfs:\"Marie Tissot\""
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  - group: "phraseValue"
+    name: "hasTextContents with mention with multi-word surface (production 400 regression)"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "hasTextContents"
+        },
+        {
+          "type": "mention",
+          "q": [
+            "Marie Tissot"
+          ],
+          "precision": "exact"
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          "content_length_i:[1 TO *]",
+          {
+            "bool": {
+              "should": [
+                "pers_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "loc_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "org_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "pressagency_mention_ner_conf_dpfs:\"Marie Tissot\"",
+                "radiostation_mention_ner_conf_dpfs:\"Marie Tissot\""
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  # An empty `q` keeps matching any mention, as with the `value` rule (so the
+  # clause stays serialisable by `queryNodeToString` for collection-scoped facets).
+  - group: "phraseValue"
+    name: "mention with empty array"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "mention",
+          "q": []
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "should": [
+                "pers_mention_ner_conf_dpfs:*",
+                "loc_mention_ner_conf_dpfs:*",
+                "org_mention_ner_conf_dpfs:*",
+                "pressagency_mention_ner_conf_dpfs:*",
+                "radiostation_mention_ner_conf_dpfs:*"
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  - group: "phraseValue"
+    name: "mention with no value"
+    namespace: "search"
+    filters:
+      [
+        {
+          "type": "mention"
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "should": [
+                "pers_mention_ner_conf_dpfs:*",
+                "loc_mention_ner_conf_dpfs:*",
+                "org_mention_ner_conf_dpfs:*",
+                "pressagency_mention_ner_conf_dpfs:*",
+                "radiostation_mention_ner_conf_dpfs:*"
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
   - group: "dateRange"
     name: "with year string"
     namespace: "search"
@@ -864,58 +1142,6 @@ cases:
       }
 
   - group: "value"
-    name: "mention with multiple fields"
-    namespace: "search"
-    filters:
-      [
-        {
-          "type": "mention",
-          "q": [
-            "ab",
-            "cd"
-          ]
-        }
-      ]
-    expected:
-      {
-        "query": "*:*",
-        "filter": [
-          {
-            "bool": {
-              "should": [
-                {
-                  "bool": {
-                    "should": [
-                      "pers_mention_ner_conf_dpfs:ab",
-                      "loc_mention_ner_conf_dpfs:ab",
-                      "org_mention_ner_conf_dpfs:ab",
-                      "pressagency_mention_ner_conf_dpfs:ab",
-                      "radiostation_mention_ner_conf_dpfs:ab"
-                    ],
-                    "minimum_should_match": 1
-                  }
-                },
-                {
-                  "bool": {
-                    "should": [
-                      "pers_mention_ner_conf_dpfs:cd",
-                      "loc_mention_ner_conf_dpfs:cd",
-                      "org_mention_ner_conf_dpfs:cd",
-                      "pressagency_mention_ner_conf_dpfs:cd",
-                      "radiostation_mention_ner_conf_dpfs:cd"
-                    ],
-                    "minimum_should_match": 1
-                  }
-                }
-              ],
-              "minimum_should_match": 1
-            }
-          }
-        ],
-        "params": {}
-      }
-
-  - group: "value"
     name: "entity with AND operator over multiple fields"
     namespace: "search"
     filters:
@@ -961,36 +1187,6 @@ cases:
                   }
                 }
               ]
-            }
-          }
-        ],
-        "params": {}
-      }
-
-  - group: "value"
-    name: "mention with empty array"
-    namespace: "search"
-    filters:
-      [
-        {
-          "type": "mention",
-          "q": []
-        }
-      ]
-    expected:
-      {
-        "query": "*:*",
-        "filter": [
-          {
-            "bool": {
-              "should": [
-                "pers_mention_ner_conf_dpfs:*",
-                "loc_mention_ner_conf_dpfs:*",
-                "org_mention_ner_conf_dpfs:*",
-                "pressagency_mention_ner_conf_dpfs:*",
-                "radiostation_mention_ner_conf_dpfs:*"
-              ],
-              "minimum_should_match": 1
             }
           }
         ],

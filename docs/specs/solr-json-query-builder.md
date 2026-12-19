@@ -344,6 +344,7 @@ defaults on empty `q`) is preserved exactly; only the output shape and negation 
 | `numericRange` | `string` | `"A TO B"` or `[a, b]`; absent ⇒ `<field>:*` | no | no | `"<field>:[A TO B]"` |
 | `dateRange` | `string` | `"A TO B"`, `[a,b]` pair, or array of ranges; absent ⇒ `<field>:*` | yes (joins array of ranges) | no | leaf string, or `{bool:{should:[…], minimum_should_match:1}}` for an array of ranges |
 | `value` | `string`, `string[]` | string or array; empty ⇒ `<field>:*` | yes | no | see §5.2 |
+| `phraseValue` | `string`, `string[]` | as `value`; a value containing whitespace is emitted as a phrase (`"Marie Tissot"`), already-quoted values are kept | yes | no | see §5.2 |
 | `idValue` | `string`, `string[]` | as `value`, with `escapeIdValue` applied | yes | no | see §5.2 |
 | `capitalisedValue` | `string` | as `value` | yes | no | see §5.2 |
 | `imageTypeValueOrLabel` | `string` | as `value`, after label→value lookup via `ImageTypeValueLookup` | yes | no | see §5.2 |
@@ -604,7 +605,7 @@ no app boot, no fixtures. Assertions use `assert.deepStrictEqual` on the returne
 
 ### 10.1 Rule-level (one `describe` per rule)
 
-For each of the 14 rules in §5.1, port every existing case from `test/unit/util/solr/reducers.test.ts` with
+For each of the 15 rules in §5.1, port every existing case from `test/unit/util/solr/reducers.test.ts` with
 expectations rewritten to the JSON node shape, plus:
 
 | # | Case | Expectation |
@@ -619,6 +620,7 @@ expectations rewritten to the JSON node shape, plus:
 | R8 | `precision` variants (`string` rule) | `exact`, `fuzzy`, `soft`, quoted-input, `~N` suffix — all four branches |
 | R9 | date normalisation | year, year-month, ISO date, ISO datetime, array pair, array of ranges |
 | R10 | malformed input | exact error message, per §9 |
+| R11 | `phraseValue` multi-word values | phrase-quoted by both builders; `precision` not consulted; empty `q` ⇒ `<field>:*`, so the node stays serialisable by `queryNodeToString` |
 
 ### 10.2 Placement
 
