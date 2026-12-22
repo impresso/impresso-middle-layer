@@ -165,7 +165,7 @@ export interface AggregateEntityMentionSolrDocumentV3 {
    */
   mentionSuggest?: string[];
   /**
-   * Required importer-built Solr suggester payload containing the document id followed by a literal pipe and ner_predicted_type_s: a1_<digest>|type. The importer populates it for every aggregate document, including pressagency and radiostation.
+   * Required importer-built Solr suggester payload containing the document id followed by a literal pipe and ner_predicted_type_s: `a1_<digest>`|type. The importer populates it for every aggregate document, including pressagency and radiostation.
    */
   suggest_payload_s: string;
   /**
