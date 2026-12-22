@@ -465,6 +465,41 @@ export interface ProvenanceVerificationExportClaims {
 
 
 /**
+ * Unique content items quota of the authenticated user in the current time window. Only the `enabled` property is present when the quota is not enforced.
+ */
+export interface QuotaStateResponse {
+  /**
+   * Whether the quota is enforced.
+   */
+  enabled: boolean;
+  /**
+   * Maximum number of unique content items whose transcript can be accessed in the time window.
+   */
+  quota?: number;
+  /**
+   * Number of unique content items counted in the current time window.
+   */
+  used?: number;
+  /**
+   * Number of unique content items that can still be accessed in the current time window.
+   */
+  remaining?: number;
+  /**
+   * Percentage of the quota used.
+   */
+  percentageUsed?: number;
+  /**
+   * Length of the time window in days.
+   */
+  windowDays?: number;
+  /**
+   * Seconds until the current time window ends and the quota is reset.
+   */
+  secondsUntilReset?: number;
+}
+
+
+/**
  * Version of the API. Contains information about the current version of the API, features, etc.
  */
 export interface FullVersionDetails {
