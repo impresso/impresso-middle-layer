@@ -1,6 +1,6 @@
 import { SlimUser } from '@/authentication.js'
 import { addItemsToCollection } from '@/jobs/collections/addItemsToCollection.js'
-import { removeItemsFromCollection } from '@/jobs/collections/removeItemsFromCollection.js'
+import { checkQuerySize } from '@/jobs/collections/addQueryResultItemsToCollection.js'
 import type { AddCollectableItemsFromFilters, UpdateCollectableItemsRequest } from '@/models/generated/app/requests.js'
 import type { CollectableItemsUpdatedResponse } from '@/models/generated/app/responses.js'
 import { SolrNamespaces } from '@/solr.js'
@@ -57,38 +57,27 @@ export class CollectableItemsService implements ICollectableItemsService {
       throw new BadRequest('At least one filter must be provided to add items to collection')
 
     const queueService = this.app.service('queueService')
-    await queueService.addQueryResultItemsToCollection({
+    const job = {
       userId: String(params.user.id),
       collectionId,
       solrNamespace: data.namespace,
       filters: data.filters.map(filterAdapter),
-    })
+    } as const
+    await checkQuerySize(this.app, job)
+    await queueService.addQueryResultItemsToCollection(job)
   }
 
   async patch(id: Id | NullableId, data: UpdateCollectableItemsRequest, params: Params) {
     if (id != null) throw new BadRequest('Not a single item update endpoint')
 
-    const userId = String(params.user?.id)
-    if (userId == null) throw new NotAuthenticated('User authentication required')
+    if (params.user?.id == null) throw new NotAuthenticated('User authentication required')
+    const userId = String(params.user.id)
 
     const collectionId = params.route?.collection_id
     if (collectionId == null) throw new BadRequest('Collection ID not provided')
 
-    if (data.add != null && data.add.length > 0) {
-      // we have a job handler but we can also run it directly for immediate feedback
-      await addItemsToCollection(this.app, {
-        userId,
-        collectionId: collectionId,
-        itemIds: data.add,
-      })
-    }
-    if (data.remove != null && data.remove.length > 0) {
-      // we have a job handler but we can also run it directly for immediate feedback
-      await removeItemsFromCollection(this.app, {
-        userId: userId,
-        collectionId: collectionId,
-        itemIds: data.remove,
-      })
+    if (data.add?.length || data.remove?.length) {
+      await addItemsToCollection(this.app, { userId, collectionId, itemIds: data.add ?? [] }, data.remove ?? [])
     }
 
     return {

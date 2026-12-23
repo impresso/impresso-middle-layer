@@ -1,13 +1,19 @@
+import { createJobHandler } from '@/jobs/collections/addQueryResultItemsToCollection.js'
 import { strict as assert } from 'assert'
 import { addItemsToCollection } from '@/jobs/collections/addItemsToCollection.js'
 import { setupTestApp, withSolr, type TestAppFeature } from '../../../helpers/app.js'
 import { SolrNamespaces } from '@/solr.js'
 
-const withCollectionsStatus = (status?: string): TestAppFeature => ctx => {
-  ctx.serviceHandlers['collections'] = () => ({
-    getInternal: async () => (status == null ? undefined : ({ status } as any)),
-  })
-}
+const withCollectionsStatus =
+  (status?: string): TestAppFeature =>
+  ctx => {
+    ctx.serviceHandlers['collections'] = () => ({
+      withLockedCollection: async (_id: string, _userId: string, write: (row: { status: string }) => Promise<void>) => {
+        if (!status) throw new Error('Collection not found')
+        await write({ status })
+      },
+    })
+  }
 
 const setupJobApp = (status?: string) => setupTestApp(withSolr(), withCollectionsStatus(status))
 
@@ -67,13 +73,94 @@ describe('addItemsToCollection job', () => {
     await testApp.teardown()
   })
 
-  it('fails safe to private when the collection is not found', async () => {
+  it('does not write when the collection is missing', async () => {
     const testApp = setupJobApp(undefined)
     const requests = await captureBulkUpdates(testApp)
 
-    await addItemsToCollection(testApp.app, jobData)
+    await assert.rejects(addItemsToCollection(testApp.app, jobData), /Collection not found/)
+    assert.equal(requests.length, 0)
+    await testApp.teardown()
+  })
 
-    assert.ok(requests[0].request.add.every((item: any) => item.vis_s === 'pri'))
+  const ids = (count: number) => Array.from({ length: count }, (_, i) => String(i))
+  const runQuery = (testApp: ReturnType<typeof setupJobApp>) => {
+    const handler = createJobHandler(testApp.app)
+    return handler({
+      data: { userId: '1', collectionId: 'coll1', filters: [], solrNamespace: 'search', queryLimit: 100000 },
+    })
+  }
+
+  for (const count of [49999, 50000, 50001]) {
+    it(`checks all ${count} search matches before writing any page`, async () => {
+      const testApp = setupJobApp('PRI')
+      const requests = await captureBulkUpdates(testApp)
+      const expected = ids(count)
+      testApp.mockSolr.select = async (namespace, { body }) => {
+        if (namespace === SolrNamespaces.CollectionItems) return { response: { numFound: 0, docs: [] } }
+        const offset = Number(body.params.cursorMark) || 0
+        return {
+          response: { numFound: count, docs: expected.slice(offset, offset + body.limit).map(id => ({ id })) },
+          nextCursorMark: String(offset + body.limit),
+        }
+      }
+      if (count > 50000) await assert.rejects(runQuery(testApp), /50,000/)
+      else await runQuery(testApp)
+      assert.deepEqual(
+        requests.flatMap(r => r.request.add.map((d: { ci_id_s: string }) => d.ci_id_s)),
+        count > 50000 ? [] : expected
+      )
+      await testApp.teardown()
+    })
+  }
+
+  it('allows overlap and repeated IDs, rejects overflow before removals, and accepts a replacement', async () => {
+    const testApp = setupJobApp('PRI')
+    const requests = await captureBulkUpdates(testApp)
+    const existing = ids(49999).map(ci_id_s => ({ ci_id_s }))
+    testApp.mockSolr.select = async (_, { body }) => ({
+      response: { numFound: existing.length, docs: body.limit ? existing : [] },
+    })
+    await addItemsToCollection(testApp.app, { ...jobData, itemIds: ['0', 'new', 'new'] })
+    assert.deepEqual(
+      requests[0].request.add.map((d: { ci_id_s: string }) => d.ci_id_s),
+      ['0', 'new']
+    )
+    existing.push({ ci_id_s: 'new' })
+    await assert.rejects(addItemsToCollection(testApp.app, jobData, ['0']), /50,000/)
+    assert.equal(requests.length, 1)
+    await addItemsToCollection(testApp.app, { ...jobData, itemIds: ['ci1'] }, ['0'])
+    assert.deepEqual(requests[1].request.delete, ['1_coll1|0'])
+    assert.equal(requests[2].request.add[0].ci_id_s, 'ci1')
+    await testApp.teardown()
+  })
+
+  it('rejects an entire multi-page search when only the first page would fit', async () => {
+    const testApp = setupJobApp('PRI')
+    const requests = await captureBulkUpdates(testApp)
+    const existing = ids(49000).map(ci_id_s => ({ ci_id_s }))
+    testApp.mockSolr.select = async (namespace, { body }) => {
+      if (namespace === SolrNamespaces.CollectionItems)
+        return { response: { numFound: existing.length, docs: body.limit ? existing : [] } }
+      const offset = Number(body.params.cursorMark) || 0
+      return {
+        response: {
+          numFound: 1001,
+          docs: ids(Math.min(body.limit, 1001 - offset)).map(i => ({ id: 'new' + (offset + Number(i)) })),
+        },
+        nextCursorMark: '1000',
+      }
+    }
+    await assert.rejects(runQuery(testApp), /50,000/)
+    assert.equal(requests.length, 0)
+    await testApp.teardown()
+  })
+
+  it('fails closed on an incomplete cursor response', async () => {
+    const testApp = setupJobApp('PRI')
+    const requests = await captureBulkUpdates(testApp)
+    testApp.mockSolr.select = async () => ({ response: { numFound: 2, docs: [{ id: 'one' }] } })
+    await assert.rejects(runQuery(testApp), /Incomplete search/)
+    assert.equal(requests.length, 0)
     await testApp.teardown()
   })
 })

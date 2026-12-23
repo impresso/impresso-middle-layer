@@ -1,0 +1,47 @@
+import { BadRequest } from '@feathersjs/errors'
+import { SolrNamespaces } from '@/solr.js'
+import { toCollectionId, type CollectionIdPair } from '@/solr/queries/collections.js'
+import type { ImpressoApplication } from '@/types.js'
+
+export const CollectionLimit = 50_000
+
+export function checkSize(size: number, limit = CollectionLimit) {
+  if (!Number.isSafeInteger(size) || size < 0) throw new Error('Cannot determine collection size')
+  if (size > limit) {
+    throw new BadRequest(
+      `No items were added. This operation would exceed the limit of ${limit.toLocaleString('en-US')} distinct items. Narrow your search or select fewer items.`
+    )
+  }
+}
+
+// Called under the collection row lock. Only fetch membership when overlap could
+// change the outcome. Read only IDs to calculate the final distinct count.
+export async function checkCapacity(
+  app: ImpressoApplication,
+  pair: CollectionIdPair,
+  additions: Set<string>,
+  removals: Set<string>
+) {
+  checkSize(additions.size)
+  const client = app.service('simpleSolrClient')
+  const query = { query: '{!term f=col_id_s v=$collectionKey}', params: { collectionKey: toCollectionId(pair) } }
+  const { response } = await client.select(SolrNamespaces.CollectionItems, { body: { ...query, limit: 0 } })
+  if (!response) throw new Error('Missing collection size')
+  const count = response.numFound
+  if (!Number.isSafeInteger(count) || count < 0) throw new Error('Invalid collection size')
+  if (count + additions.size <= CollectionLimit) return
+  checkSize(count - Math.min(count, removals.size))
+
+  const existing = await client.select<{ ci_id_s: string }>(SolrNamespaces.CollectionItems, {
+    body: { ...query, fields: 'ci_id_s', limit: count },
+  })
+  const docs = existing.response?.docs
+  if (!docs || docs.length !== count || existing.response?.numFound !== count) {
+    throw new Error('Collection membership changed or incomplete. Please retry.')
+  }
+  const members = new Set(docs.map(doc => doc.ci_id_s))
+  if (members.size !== count || docs.some(doc => !doc.ci_id_s)) throw new Error('Invalid collection membership')
+  for (const id of removals) members.delete(id)
+  for (const id of additions) members.add(id)
+  checkSize(members.size)
+}

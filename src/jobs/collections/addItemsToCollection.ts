@@ -1,3 +1,5 @@
+import { checkCapacity } from './collectionLimit.js'
+import { removeItemsFromCollection } from './removeItemsFromCollection.js'
 import { Job } from 'bullmq'
 import { logger } from '@/logger.js'
 import type { CollectionItem } from '@/models/consolidated/solr/index.js'
@@ -15,20 +17,6 @@ export interface AddItemsToCollectionJobData {
 }
 
 type AddItemsToCollectionJob = Job<AddItemsToCollectionJobData, undefined, typeof JobNameAddItemsToCollection>
-
-/**
- * Resolve the Solr item visibility from the collection access status,
- * mirroring the DB-to-API mapping: anything not `PRI` is treated as public.
- */
-export const resolveCollectionVisibility = async (
-  app: ImpressoApplication,
-  collectionId: string
-): Promise<'pub' | 'pri'> => {
-  const collectionsService = app.service('collections')
-  const collection = await collectionsService.getInternal(collectionId)
-  // missing (e.g. deleted) collections fail safe to private
-  return collection != null && collection.status !== 'PRI' ? 'pub' : 'pri'
-}
 
 const requestToPayload = (
   data: AddItemsToCollectionJobData,
@@ -63,13 +51,26 @@ export const createJobHandler = (app: ImpressoApplication) => {
   }
 }
 
-export const addItemsToCollection = async (app: ImpressoApplication, jobData: AddItemsToCollectionJobData) => {
-  const solrClient = app.service('simpleSolrClient')
-  const collectionsIndexVersion = app.get('features')?.collectionsIndexVersion ?? 'legacy'
-  const visibility = await resolveCollectionVisibility(app, jobData.collectionId)
-  await solrClient.sendBulkUpdateRequest(
-    SolrNamespaces.CollectionItems,
-    requestToPayload(jobData, collectionsIndexVersion, visibility),
-    true
-  )
+export const addItemsToCollection = async (
+  app: ImpressoApplication,
+  jobData: AddItemsToCollectionJobData,
+  remove: string[] = []
+) => {
+  const { userId, collectionId, itemIds } = jobData
+  const removals = new Set(remove)
+  // Preserve PATCH semantics: an item present in both lists ends up removed.
+  const additions = new Set(itemIds.filter(id => !removals.has(id)))
+  await app.service('collections').withLockedCollection(collectionId, userId, async collection => {
+    if (additions.size) await checkCapacity(app, jobData, additions, removals)
+    if (removals.size) await removeItemsFromCollection(app, { userId, collectionId, itemIds: [...removals] })
+    const version = app.get('features')?.collectionsIndexVersion ?? 'legacy'
+    const visibility = collection.status === 'PRI' ? 'pri' : 'pub'
+    const ids = [...additions]
+    for (let i = 0; i < ids.length; i += 1000) {
+      const batch = { userId, collectionId, itemIds: ids.slice(i, i + 1000) }
+      await app
+        .service('simpleSolrClient')
+        .sendBulkUpdateRequest(SolrNamespaces.CollectionItems, requestToPayload(batch, version, visibility), true)
+    }
+  })
 }
