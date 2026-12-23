@@ -3,7 +3,6 @@ import { getLogger } from '@/logger.js'
 import { Filter } from 'impresso-jscommons'
 import User from '@/models/users.model.js'
 import { ImpressoApplication } from '@/types.js'
-import { assertNoRunningExport } from '@/services/search-exporter/runningExportGuard.js'
 
 const logger = getLogger(['impresso', 'services', 'search-exporter'])
 
@@ -36,11 +35,6 @@ export class Service {
     const client = this.app.get('celeryClient')
     if (!client) {
       return {}
-    }
-
-    const sequelize = this.app.get('sequelizeClient')
-    if (sequelize != null && params.user?.id != null) {
-      await assertNoRunningExport(sequelize, Number(params.user.id))
     }
 
     const q = params.query.sfq.map(term => `(${term})`).join(' AND ')

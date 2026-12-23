@@ -1,5 +1,7 @@
-import { Conflict } from '@feathersjs/errors'
+import { Conflict, NotAuthenticated, Unavailable } from '@feathersjs/errors'
+import type { HookContext, NextFunction } from '@feathersjs/feathers'
 import { Op, type Sequelize } from 'sequelize'
+import type { ImpressoApplication } from '@/types.js'
 import DBJob, { STATUS_READY, STATUS_RUN, STATUS_STOPPING, TYPE_EXPORT } from '@/models/jobs.model.js'
 
 /**
@@ -35,4 +37,27 @@ export const assertNoRunningExport = async (
       jobId: running.id,
     })
   }
+}
+
+/**
+ * An "around" hook that rejects the call if the authenticated user already
+ * has an export in progress. Register it before the rate limit hook so that a
+ * rejected call does not consume a rate limit token.
+ */
+export const rejectIfExportRunning = async (context: HookContext<ImpressoApplication>, next: NextFunction) => {
+  const userId = context.params?.user?.id
+  if (userId == null) throw new NotAuthenticated('Authentication is required to export search results')
+
+  const sequelize = context.app.get('sequelizeClient')
+  if (sequelize == null) throw new Unavailable('Cannot check for running exports: database is not available')
+
+  try {
+    await assertNoRunningExport(sequelize, Number(userId))
+  } catch (error) {
+    if (error instanceof Conflict) throw error
+    throw new Unavailable('Cannot check for running exports: database is not reachable', {
+      cause: error instanceof Error ? error.message : String(error),
+    })
+  }
+  await next()
 }

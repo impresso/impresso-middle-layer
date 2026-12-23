@@ -154,38 +154,37 @@ Purpose: protect the machines, not enforce the quota.
   beyond a user's remaining quota. No quota-based rejection (replaces the earlier
   idea of rejecting when `total > remaining`).
 
-### 2. Export throttle: one CSV per hour per user
+### 2. Export throttle: one CSV every 2 minutes per user (implemented)
 
-Use the existing rate limiter instead of writing new code:
+Uses the existing rate limiter (`src/hooks/rateLimiter.ts`), with its own resource:
 
-- Add the `rateLimit('search-exporter')` around hook to the `create` method of
-  `search-exporter` (`src/hooks/rateLimiter.ts`).
-- Add a resource bucket to `config/default.json`:
+- `config/default.json`:
   ```json
   "rateLimiter": {
     "resources": {
-      "search-exporter": { "capacity": 1, "refillRate": 0.000278 }
+      "search-exporter": { "enabled": true, "capacity": 1, "refillRate": 0.008334 }
     }
   }
   ```
-  `refillRate` is tokens per second: 1/3600 is about 0.000278, so one export per hour
-  per user. It can be configured differently per environment.
-- Behaviour: the hook throws `TooManyRequests` when no token is left, and rolls the
-  token back on 5xx errors (`rollbackRateLimit`), so a failed enqueue does not burn
-  the user's hourly slot. Place the size-cap check so that a rejected (4xx) export
-  also does not consume a token. In the existing hook, 4xx errors do *not* roll back,
-  so run the cap check *before* the rate-limit hook, or call `undo` explicitly.
-- Caveats:
-  - `rateLimiter.enabled` is `false` in `config/default.json`. A resource entry can
-    set its own `enabled: true`, which overrides the global flag (see
-    `isResourceEnabled` in `src/services/internal/rateLimiter/redis.ts`). Enable
-    `search-exporter` this way and no other endpoint is affected. Enabling the global
-    flag instead would also activate the default bucket on every endpoint that uses
-    `rateLimit()` without a resource (for example `content-items`).
-  - The bucket limits starting an export. Concurrency is handled by the running-export
-    guard below.
-  - The limiter only applies to top-level (external) calls, which `search-exporter`
-    is.
+  `refillRate` is tokens per second: 0.008334 is 1/120, so one export every 2 minutes
+  and at most 30 per hour per user. Capacity 1 means no bursts.
+- `search-exporter.hooks.js` registers an `around` chain on `create`, in this order:
+  `authenticateAround()`, `rejectIfExportRunning`, `rateLimit('search-exporter')`.
+  The guard runs before the rate limit so that a call refused with 409 does not
+  consume a token. The rate limit hook rolls the token back on 5xx errors.
+- Over the limit the API answers `429 TooManyRequests` ("Rate limit exceeded").
+- `enabled: true` on the resource overrides the global `rateLimiter.enabled: false`
+  (`isResourceEnabled` in `src/services/internal/rateLimiter/redis.ts`), so only this
+  endpoint is throttled. Production configs are merged with `default.json`, so the
+  resource stays active unless a config sets `"enabled": false` for it. To change the
+  interval, change `refillRate` (1 / seconds between exports).
+- Without Redis the rate limiter is a no-op and the throttle is not applied.
+- Rate limit keys are `RL:<uid>:search-exporter` (uid, not the numeric id).
+- The leaky bucket refills in whole tokens (`floor(elapsed_seconds * rate)`), so the
+  rate is rounded up slightly (0.008334 instead of 1/120). A floating-point result
+  just under 1 at 120 s would otherwise cost the user one extra second.
+- The bucket limits starting an export. Concurrency is handled by the running-export
+  guard below.
 
 ### 3. New read-only `quota` service (public API)
 
@@ -244,9 +243,9 @@ and warn users that some items of an export or search may be redacted.
 ### Implementation status
 
 - Done: `QuotaState.enabled`, `/quota` service (public API), running-export guard,
-  unit tests.
-- Not done: export size cap (`media.exportMaxItems`), the `search-exporter` rate-limit
-  hook and config, and merging `QuotaStateResponse.json` in the schemas repo.
+  `QuotaStateResponse.json` merged in the schemas repo, unit tests.
+- Done: the `search-exporter` rate-limit hook and config (1 export / 2 min).
+- Not done: export size cap (`media.exportMaxItems`).
 
 ### Tests
 
@@ -262,7 +261,6 @@ and warn users that some items of an export or search may be redacted.
 ## Open points
 
 - The `find` comment vs. behaviour mismatch described above.
-- Enabling `rateLimiter` globally has side effects on other endpoints (see the throttle caveats).
 - Whether to add a "one running export at a time" guard on top of the hourly throttle.
 - Whether the web app's quota (internal API) should ever apply; today only public-API
   hook chains check it.
