@@ -1,13 +1,23 @@
 import { hooks } from '@feathersjs/authentication'
 import { validate, validateEach, queryWithCommonParams, REGEX_UID, REGEX_UIDS, utils } from '@/hooks/params.js'
 import { filtersToSolrQuery } from '@/hooks/search.js'
+import { authenticateAround } from '@/hooks/authenticate.js'
+import { rateLimit } from '@/hooks/rateLimiter.js'
+import { rejectIfExportRunning } from '@/services/search-exporter/runningExportGuard.js'
 import { FilterTypes, Contexts, SolrMappings } from '@/data/constants.js'
 
 import { eachFilterValidator, paramsValidator } from '@/services/search/search.validators.js'
 
 const { authenticate } = hooks
 
+export const SearchExporterRateLimitResource = 'search-exporter'
+
 export default {
+  around: {
+    // Order matters: authenticate, then reject if an export is running (so that
+    // a rejected call does not use a rate limit token), then rate limit.
+    create: [authenticateAround(), rejectIfExportRunning, rateLimit(SearchExporterRateLimitResource)],
+  },
   before: {
     all: [
       authenticate('jwt'),
