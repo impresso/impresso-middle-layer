@@ -23,6 +23,11 @@
         "capacity": 60,
         "refillRate": 0.016666666666666666
       },
+      "search-exporter": {
+        "enabled": true,
+        "capacity": 1,
+        "refillRate": 0.008334
+      },
       "user-email-verification-resend": {
         "capacity": 2,
         "refillRate": 0.0011111111111111111
