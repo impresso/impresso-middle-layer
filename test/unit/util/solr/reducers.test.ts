@@ -983,6 +983,15 @@ describe('handles "imageTypeValueOrLabel" filter', () => {
     assert.equal(query, '(type_l0_tp:image OR type_l0_tp:not_image)')
   })
 
+  it('with the label from impresso-schemas', () => {
+    const filter = {
+      type: 'imageVisualContent',
+      q: ['Image', 'Non-image region'],
+    } satisfies Filter
+    const { query } = filtersToSolr([filter], SolrNamespaces.Images, [], {})
+    assert.equal(query, '(type_l0_tp:image OR type_l0_tp:not_image)')
+  })
+
   it('with mixed labels and Solr values', () => {
     const filter = {
       type: 'imageVisualContent',
