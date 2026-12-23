@@ -2,7 +2,7 @@ import { NotFound } from '@feathersjs/errors'
 import { getLogger } from '@/logger.js'
 import { Params } from '@feathersjs/feathers'
 import { Filter } from 'impresso-jscommons'
-import { SimpleSolrClient } from '@/internalServices/simpleSolr.js'
+import { SelectRequestBody, SimpleSolrClient } from '@/internalServices/simpleSolr.js'
 import { AllDocumentFields } from '@/models/text-reuse-passage.js'
 import TextReusePassage, { SolrFields } from '@/models/text-reuse-passages.model.js'
 import { ImpressoApplication } from '@/types.js'
@@ -20,6 +20,8 @@ export const OrderByKeyToField = {
 }
 
 export const GroupByValues = ['textReuseClusterId']
+
+const DefaultLimit = 10
 
 interface FindQuery {
   filters: Filter[]
@@ -52,37 +54,62 @@ export class TextReusePassages {
       this.app.get('features') ?? {}
     )
     const sort = orderByField ? `${orderByField} ${orderByDescending ? 'desc' : 'asc'}, id asc` : null
-    const queryFilter = [...filter]
-    const fq = `{!collapse field=${params.query?.group_by ? SolrFields[params.query?.group_by] : ''} max=ms(${SolrFields.date})}`
-    const effectiveFilter = params.query?.group_by ? queryFilter.concat(fq) : queryFilter
+    const groupBy = params.query?.group_by
+    const { limit, offset } = params.query ?? {}
 
-    logger.debug(`find q: ${query} - index: ${this.solr.namespaces.TextReusePassages} - groupby: ${params.query?.group_by}`)
+    logger.debug(`find q: ${query} - index: ${this.solr.namespaces.TextReusePassages} - groupby: ${groupBy}`)
 
-    const mediaSourcesLookup = await this.app.service('media-sources').getLookup()
+    const body: SelectRequestBody = { query, filter, fields: fl, limit, offset, sort: sort ?? undefined }
+    const { docs, total } = groupBy
+      ? await this.findGrouped(body, SolrFields[groupBy])
+      : await this.solr
+          .select<AllDocumentFields>(this.solr.namespaces.TextReusePassages, { body })
+          .then(({ response }) => ({ docs: response?.docs, total: response?.numFound }))
 
-    return this.solr
-      .select<AllDocumentFields>(this.solr.namespaces.TextReusePassages, {
+    return {
+      data: docs?.map(doc => TextReusePassage.fromSolr(doc)),
+      total, // "<total number of records>",
+      limit: limit ?? DefaultLimit, // "<max number of items per page>",
+      offset: offset ?? 0, // "<number of skipped items (offset)>",
+    }
+  }
+
+  /**
+   * Returns the latest passage of every group.
+   *
+   * Passages of a cluster are spread over several Solr shards. The collapse filter removes
+   * duplicates within a shard only, so it returned a cluster once per shard. Result grouping
+   * merges the groups of all shards.
+   */
+  private async findGrouped(body: SelectRequestBody, field: string) {
+    const [{ grouped }, { facets }] = await Promise.all([
+      this.solr.select<AllDocumentFields>(this.solr.namespaces.TextReusePassages, {
         body: {
-          query,
-          filter: effectiveFilter,
-          fields: fl,
-          limit: params.query?.limit,
-          offset: params.query?.offset,
-          sort: sort ?? undefined,
+          ...body,
+          params: {
+            group: true,
+            'group.field': field,
+            'group.limit': 1,
+            'group.sort': `${SolrFields.date} desc`,
+          },
         },
-      })
-      .then(({ response }) => {
-        return {
-          data: response?.docs.map(doc => {
-            const result = TextReusePassage.fromSolr(doc)
-            return result
-          }),
-          total: response?.numFound, // "<total number of records>",
-          limit: params.query?.limit ?? 10, // "<max number of items per page>",
-          offset: params.query?.offset ?? 0, // "<number of skipped items (offset)>",
-          // org: response.docs,
-        }
-      })
+      }),
+      // `group.ngroups` counts a group once per shard, `hll` merges the shards. It is exact for
+      // small results and an estimate for large ones.
+      this.solr.select(this.solr.namespaces.TextReusePassages, {
+        body: { query: body.query, filter: body.filter, limit: 0, facet: { groupsCount: `hll(${field})` } },
+      }),
+    ])
+
+    const groups: { doclist: { docs: AllDocumentFields[] } }[] = grouped?.[field]?.groups ?? []
+    const docs = groups.flatMap(({ doclist }) => doclist.docs)
+
+    const estimate = Number(facets?.groupsCount ?? 0)
+    const { limit = DefaultLimit, offset = 0 } = body
+    const seen = offset + docs.length
+    // A page that is not full is the last one, so the exact total is known.
+    const isLastPage = docs.length > 0 && docs.length < limit
+    return { docs, total: isLastPage ? seen : docs.length > 0 ? Math.max(estimate, seen) : estimate }
   }
 
   async get(id: string) {
