@@ -568,6 +568,11 @@ export interface EntityDetails {
 export interface WikidataEntityDetails {
   id: string;
   type: string;
+  hdsId?: string;
+  wikipedia?: {
+    language: "en" | "fr" | "de";
+    title: string;
+  };
   /**
    * Labels of the entity. Key is the language code.
    */
@@ -1488,6 +1493,11 @@ export interface ClusterDetails {
 export interface WikidataEntityDetails {
   id: string;
   type: string;
+  hdsId?: string;
+  wikipedia?: {
+    language: "en" | "fr" | "de";
+    title: string;
+  };
   /**
    * Labels of the entity. Key is the language code.
    */

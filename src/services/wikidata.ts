@@ -62,6 +62,8 @@ class NamedEntity implements INamedEntity {
   type: string
   labels: LangLables
   descriptions: LangLables
+  hdsId?: string
+  wikipedia?: INamedEntity['wikipedia']
   _pendings: Record<string, (keyof this)[]>
   images: INamedEntityImage[]
 
@@ -113,6 +115,8 @@ class NamedEntity implements INamedEntity {
       labels: this.labels,
       descriptions: this.descriptions,
       images: this.images,
+      ...(this.hdsId && { hdsId: this.hdsId }),
+      ...(this.wikipedia && { wikipedia: this.wikipedia }),
     }
   }
 }
@@ -242,13 +246,31 @@ const createEntity = (entity: any, wbk: any) => {
   const simplified = wbk.simplify.entity(entity)
   const Klass = getNamedEntityClass(entity)
   // should be done with Proxy objects indeed
-  return new Klass({
+  const result = new Klass({
     id: simplified.id,
     type: simplified.type,
     descriptions: simplified.descriptions ?? {},
     labels: simplified.labels ?? {},
     claims: entity.claims,
   })
+
+  // The cached wbgetentities response contains titles, not article URLs.
+  const statements: { rank: string; mainsnak?: { datavalue?: { value?: string } } }[] = entity.claims?.P902 ?? []
+  for (const rank of ['preferred', 'normal']) {
+    const id = statements.find(s => s.rank === rank && /^[0-9]{6}$/.test(s.mainsnak?.datavalue?.value ?? ''))
+    if (id) {
+      result.hdsId = id.mainsnak?.datavalue?.value
+      break
+    }
+  }
+  for (const language of ['en', 'fr', 'de'] as const) {
+    const title = entity.sitelinks?.[language + 'wiki']?.title
+    if (typeof title === 'string' && title.trim()) {
+      result.wikipedia = { language, title }
+      break
+    }
+  }
+  return result
 }
 
 interface ResolveOptions {
