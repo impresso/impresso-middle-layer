@@ -11,6 +11,7 @@ import { RedisClient } from '@/redis.js'
 import { createFetchClient } from '@/utils/http/client/index.js'
 import type { IFetchClient } from '@/utils/http/client/base.js'
 import { WikidataEntityDetails } from '@/models/generated/deprecated/models.js'
+import type { WikidataItem } from '@/models/generated/app/entities.js'
 import { parallelLimit } from '@/util/fn.js'
 
 export type ICache = Pick<RedisClient, 'get' | 'set'>
@@ -43,7 +44,10 @@ type INamedEntityImage = WikidataEntityDetails['images'][0]
  */
 type LangLables = { [k: string]: string }
 
-type INamedEntity = WikidataEntityDetails
+/** Links to external resources, defined in the public Wikidata schemas of `impresso-schemas`. */
+export type ExternalResources = Pick<WikidataItem, 'hdsId' | 'wikipedia'>
+
+type INamedEntity = WikidataEntityDetails & ExternalResources
 
 interface IClaims {
   P18?: any[]

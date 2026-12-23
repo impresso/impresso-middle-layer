@@ -568,11 +568,6 @@ export interface EntityDetails {
 export interface WikidataEntityDetails {
   id: string;
   type: string;
-  hdsId?: string;
-  wikipedia?: {
-    language: "en" | "fr" | "de";
-    title: string;
-  };
   /**
    * Labels of the entity. Key is the language code.
    */
@@ -640,6 +635,23 @@ export interface WikidataLocation {
      */
     [k: string]: string;
   };
+  /**
+   * Identifier of the location in the Historical Dictionary of Switzerland (Wikidata property P902), including leading zeros
+   */
+  hdsId?: string;
+  /**
+   * The Wikipedia article about the location, in the first available language of English, French and German
+   */
+  wikipedia?: {
+    /**
+     * Language edition of Wikipedia the article belongs to
+     */
+    language: "en" | "fr" | "de";
+    /**
+     * Title of the article, as given by the Wikidata sitelink
+     */
+    title: string;
+  };
   coordinates?: {
     /**
      * The latitude of the location
@@ -680,6 +692,23 @@ export interface WikidataLocation1 {
      * Description of the location in a specific language
      */
     [k: string]: string;
+  };
+  /**
+   * Identifier of the location in the Historical Dictionary of Switzerland (Wikidata property P902), including leading zeros
+   */
+  hdsId?: string;
+  /**
+   * The Wikipedia article about the location, in the first available language of English, French and German
+   */
+  wikipedia?: {
+    /**
+     * Language edition of Wikipedia the article belongs to
+     */
+    language: "en" | "fr" | "de";
+    /**
+     * Title of the article, as given by the Wikidata sitelink
+     */
+    title: string;
   };
   coordinates?: {
     /**
@@ -1493,11 +1522,6 @@ export interface ClusterDetails {
 export interface WikidataEntityDetails {
   id: string;
   type: string;
-  hdsId?: string;
-  wikipedia?: {
-    language: "en" | "fr" | "de";
-    title: string;
-  };
   /**
    * Labels of the entity. Key is the language code.
    */
@@ -1565,6 +1589,23 @@ export interface WikidataLocation {
      */
     [k: string]: string;
   };
+  /**
+   * Identifier of the location in the Historical Dictionary of Switzerland (Wikidata property P902), including leading zeros
+   */
+  hdsId?: string;
+  /**
+   * The Wikipedia article about the location, in the first available language of English, French and German
+   */
+  wikipedia?: {
+    /**
+     * Language edition of Wikipedia the article belongs to
+     */
+    language: "en" | "fr" | "de";
+    /**
+     * Title of the article, as given by the Wikidata sitelink
+     */
+    title: string;
+  };
   coordinates?: {
     /**
      * The latitude of the location
@@ -1605,6 +1646,23 @@ export interface WikidataLocation1 {
      * Description of the location in a specific language
      */
     [k: string]: string;
+  };
+  /**
+   * Identifier of the location in the Historical Dictionary of Switzerland (Wikidata property P902), including leading zeros
+   */
+  hdsId?: string;
+  /**
+   * The Wikipedia article about the location, in the first available language of English, French and German
+   */
+  wikipedia?: {
+    /**
+     * Language edition of Wikipedia the article belongs to
+     */
+    language: "en" | "fr" | "de";
+    /**
+     * Title of the article, as given by the Wikidata sitelink
+     */
+    title: string;
   };
   coordinates?: {
     /**

@@ -11,19 +11,6 @@
     "type": {
       "type": "string"
     },
-    "hdsId": {
-      "type": "string",
-      "pattern": "^[0-9]{6}$"
-    },
-    "wikipedia": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["language", "title"],
-      "properties": {
-        "language": { "enum": ["en", "fr", "de"] },
-        "title": { "type": "string" }
-      }
-    },
     "labels": {
       "type": "object",
       "description": "Labels of the entity. Key is the language code.",
