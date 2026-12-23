@@ -1,5 +1,6 @@
 import type { EntitySolrDocumentV3 } from '@/models/generated/impressoSchemas/solr/semanticEnrichment.js'
 import type { EntityDetails } from '@/models/generated/deprecated/models.js'
+import type { ExternalResources } from '@/services/wikidata.js'
 import type { SuggestEntry } from '@/internalServices/simpleSolr.js'
 import { TypeShorthandToType } from '@/utils/entity.utils.js'
 
@@ -11,7 +12,7 @@ export default class Entity implements EntityDetails {
   countItems: number
   countMentions: number
   matches?: string[]
-  wikidata?: EntityDetails['wikidata']
+  wikidata?: EntityDetails['wikidata'] & ExternalResources
 
   constructor({ id, name, type, wikidataId, countItems, countMentions }: EntityDetails) {
     this.id = id

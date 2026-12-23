@@ -1,6 +1,6 @@
 import assert from 'assert'
 import sinon from 'sinon'
-import { resolveWithCache, WikidataCacheKeyPrefix, ICache, EntityId } from '@/services/wikidata.js'
+import { resolve, resolveWithCache, WikidataCacheKeyPrefix, ICache, EntityId } from '@/services/wikidata.js'
 import { RedisArgument } from 'redis'
 
 /**
@@ -321,5 +321,47 @@ describe('wikidata service', () => {
       assert.strictEqual(JSON.parse(cached1!).id, 'Q5')
       assert.strictEqual(JSON.parse(cached2!).id, 'Q6')
     })
+  })
+})
+
+describe('External resources from cached Wikidata entities', () => {
+  const statement = (value: string, rank = 'normal') => ({
+    rank,
+    type: 'statement',
+    mainsnak: { snaktype: 'value', property: 'P902', datatype: 'external-id', datavalue: { type: 'string', value } },
+  })
+  async function read(sitelinks: Record<string, { title: string }>, statements: ReturnType<typeof statement>[]) {
+    const cache = new MemoryCache()
+    const record = {
+      id: 'Q532343',
+      type: 'item',
+      labels: {},
+      descriptions: {},
+      claims: { P902: statements },
+      sitelinks,
+    }
+    await cache.set(WikidataCacheKeyPrefix + record.id, JSON.stringify(record))
+    return (await resolve({ ids: ['Q532343'], cache })).Q532343.toJSON()
+  }
+
+  it('keeps leading zeroes and chooses the preferred statement and English sitelink', async () => {
+    const result = await read({ frwiki: { title: 'Français' }, enwiki: { title: 'Philipp Etter' } }, [
+      statement('123456'),
+      statement('004642', 'preferred'),
+    ])
+    assert.strictEqual(result.hdsId, '004642')
+    assert.deepStrictEqual(result.wikipedia, { language: 'en', title: 'Philipp Etter' })
+  })
+
+  it('falls back to French then German without synthesising a link from the label', async () => {
+    const dewiki = { title: 'Schweiz' }
+    assert.strictEqual((await read({ dewiki, frwiki: { title: 'Suisse' } }, [])).wikipedia?.language, 'fr')
+    assert.strictEqual((await read({ dewiki }, [])).wikipedia?.language, 'de')
+    const result = await read({ commonswiki: { title: 'Category:Switzerland' } }, [
+      statement('004642', 'deprecated'),
+      statement('bad'),
+    ])
+    assert.ok(!('wikipedia' in result))
+    assert.ok(!('hdsId' in result))
   })
 })

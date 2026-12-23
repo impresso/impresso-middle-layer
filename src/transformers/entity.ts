@@ -5,6 +5,14 @@ import {
   WikidataLocation,
   WikidataItem,
 } from '@/models/generated/app/entities.js'
+import type { ExternalResources } from '@/services/wikidata.js'
+
+type WikidataDetails = NonNullable<EntityDetails['wikidata']> & ExternalResources
+
+const pickExternalResources = ({ hdsId, wikipedia }: ExternalResources): ExternalResources => ({
+  ...(hdsId != null && { hdsId }),
+  ...(wikipedia != null && { wikipedia }),
+})
 
 const transformDateTimeISO = (input?: any): string | undefined => {
   if (input === undefined) {
@@ -24,13 +32,14 @@ const transformNumber = (input?: any): number | undefined => {
   return value
 }
 
-const transformWikidataLocation = (input?: EntityDetails['wikidata']): WikidataLocation | undefined => {
+const transformWikidataLocation = (input?: WikidataDetails): WikidataLocation | undefined => {
   if (input?.type === 'location') {
     return {
       id: input.id,
       type: 'location',
       labels: input.labels,
       descriptions: input.descriptions,
+      ...pickExternalResources(input),
       coordinates: {
         latitude: transformNumber(input.coordinates?.latitude),
         longitude: transformNumber(input.coordinates?.longitude),
@@ -39,34 +48,36 @@ const transformWikidataLocation = (input?: EntityDetails['wikidata']): WikidataL
   }
 }
 
-const transformWikidataHuman = (input?: EntityDetails['wikidata']): WikidataPerson | undefined => {
+const transformWikidataHuman = (input?: WikidataDetails): WikidataPerson | undefined => {
   if (input?.type === 'human') {
     return {
       id: input.id,
       type: 'human',
       labels: input.labels,
       descriptions: input.descriptions,
+      ...pickExternalResources(input),
       birthDate: transformDateTimeISO(input.birthDate),
       deathDate: transformDateTimeISO(input.deathDate),
-      birthPlace: transformWikidataLocation(input.birthPlace as EntityDetails['wikidata']),
-      deathPlace: transformWikidataLocation(input.deathPlace as EntityDetails['wikidata']),
+      birthPlace: transformWikidataLocation(input.birthPlace as unknown as WikidataDetails | undefined),
+      deathPlace: transformWikidataLocation(input.deathPlace as unknown as WikidataDetails | undefined),
     } satisfies WikidataPerson
   }
 }
 
-const transformWikidataItem = (input?: EntityDetails['wikidata']): WikidataItem | undefined => {
+const transformWikidataItem = (input?: WikidataDetails): WikidataItem | undefined => {
   if (input?.type === 'item') {
     return {
       id: input.id,
       type: 'item',
       labels: input.labels,
       descriptions: input.descriptions,
+      ...pickExternalResources(input),
     } satisfies WikidataItem
   }
 }
 
 const transformWikidataDetails = (
-  input?: EntityDetails['wikidata']
+  input?: WikidataDetails
 ): WikidataPerson | WikidataLocation | WikidataItem | undefined => {
   if (input?.type === 'human') return transformWikidataHuman(input)
   if (input?.type === 'location') return transformWikidataLocation(input)
@@ -74,7 +85,9 @@ const transformWikidataDetails = (
   return undefined
 }
 
-export const transformEntityDetails = (input: EntityDetails): EntityDetailsPublic => {
+export const transformEntityDetails = (
+  input: Omit<EntityDetails, 'wikidata'> & { wikidata?: WikidataDetails }
+): EntityDetailsPublic => {
   return {
     id: input.id,
     label: input.name,
