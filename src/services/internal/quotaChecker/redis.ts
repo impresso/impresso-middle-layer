@@ -40,6 +40,8 @@ export interface QuotaCheckResult {
  * Current quota state and usage information.
  */
 export interface QuotaState {
+  /** Whether quota enforcement is active. When false, the other values are meaningless. */
+  enabled: boolean
   /** Current position in quota (unique documents accessed) */
   currentPosition: number
   /** Total quota limit */
@@ -88,6 +90,7 @@ class NullQuotaChecker implements IQuotaChecker {
 
   async getState(userId: string): Promise<QuotaState> {
     return {
+      enabled: false,
       currentPosition: 0,
       quota: 0,
       percentageUsed: 0,
@@ -212,6 +215,7 @@ export class QuotaChecker implements IQuotaChecker {
       this.configuration.quotaLimit > 0 ? Math.round((count / this.configuration.quotaLimit) * 100) : 0
 
     return {
+      enabled: true,
       currentPosition: count,
       quota: this.configuration.quotaLimit,
       percentageUsed: Math.min(percentageUsed, 100),
