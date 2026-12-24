@@ -92,15 +92,17 @@ export class Images implements ImageService {
           },
         }
 
-      queryParts.push(`{!knn f=${ImageSimilarityVectorField} topK=${limit}}${JSON.stringify(vector)}`)
+      queryParts.push({
+        knn: { f: ImageSimilarityVectorField, topK: limit, query: JSON.stringify(vector) },
+      })
     }
 
-    const query = queryParts.length > 0 ? { bool: { must: queryParts } } : '*:*'
+    const { query, filter } = combineQueryClauses([...queryParts, extraQuery], filterQueryParts)
 
     const results = await this.solrClient.select<ImageDocument>(SolrNamespaces.Images, {
       body: {
-        query: extraQuery === '*:*' ? query : { bool: { must: [query, extraQuery] } },
-        filter: filterQueryParts,
+        query,
+        filter,
         limit,
         offset,
         ...(sort != null ? { sort } : {}),
@@ -141,6 +143,29 @@ export class Images implements ImageService {
     })
     return result
   }
+}
+
+const isKnnNode = (node: SolrQueryNode): boolean => typeof node === 'object' && 'knn' in node
+
+/**
+ * Combines the query clauses of an image search.
+ *
+ * A similarity (KNN) clause must be the main query, not part of a `bool` query. Solr only applies
+ * the filters before the similarity search in that case. Otherwise it looks for the nearest images
+ * in the whole index first and then drops those that do not match the filters.
+ * See https://solr.apache.org/guide/solr/latest/query-guide/dense-vector-search.html
+ */
+const combineQueryClauses = (
+  clauses: SolrQueryNode[],
+  filter: SolrQueryNode[]
+): { query: SolrQueryNode; filter: SolrQueryNode[] } => {
+  const relevantClauses = clauses.filter(clause => clause !== '*:*')
+  const knnClause = relevantClauses.find(isKnnNode)
+
+  if (knnClause != null) {
+    return { query: knnClause, filter: [...filter, ...relevantClauses.filter(clause => clause !== knnClause)] }
+  }
+  return { query: relevantClauses.length > 0 ? { bool: { must: relevantClauses } } : '*:*', filter }
 }
 
 type EmbeddingField = keyof Pick<ImageDocument, 'openclip_emb_v768' | 'dinov2_emb_v1024' | 'siglip_emb_v768'>
