@@ -50,6 +50,7 @@ export type ICollectionsService = Omit<
     user?: SlimUser
   ): Promise<Record<string, Collection[]>>
 
+  withLockedCollection(id: string, userId: string, write: (collection: IUserCollection) => Promise<void>): Promise<void>
   getInternal(id: Id, userId?: Id): Promise<IUserCollection | undefined>
 }
 
@@ -165,6 +166,24 @@ export class CollectionsService implements ICollectionsService {
       data,
       pagination: { limit, offset, total },
     }
+  }
+
+  /**
+   * Internal method to write to a collection while holding a lock on its database row.
+   * Coordinates the API and the workers across processes until the Solr commit completes.
+   * Throws `NotFound` unless the collection exists and belongs to the user.
+   */
+  async withLockedCollection(id: string, userId: string, write: (collection: IUserCollection) => Promise<void>) {
+    const model = this.userCollectionDbModel
+    await model.sequelize!.transaction(async transaction => {
+      const collection = await model.findOne({
+        where: { id, creatorId: userId, status: { [Op.ne]: 'DEL' } },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      })
+      if (!collection) throw new NotFound('Collection not found')
+      await write(collection)
+    })
   }
 
   /**
