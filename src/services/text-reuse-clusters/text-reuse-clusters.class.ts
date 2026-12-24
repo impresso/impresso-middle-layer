@@ -1,10 +1,11 @@
 import type { Params } from '@feathersjs/feathers'
 import type { ImpressoApplication } from '@/types.js'
-import type {
-  ClusterElement,
-  Facet,
-  FindTextReuseClustersResponse,
-  GetTextReuseClusterResponse,
+import {
+  type ClusterElement,
+  type Facet,
+  type FindTextReuseClustersResponse,
+  type GetTextReuseClusterResponse,
+  Resolution,
 } from '@/services/text-reuse-clusters/models/generated.js'
 import { FindQueyParameters } from '@/services/text-reuse-clusters/text-reuse-clusters.schema.js'
 import { SimpleSolrClient } from '@/internalServices/simpleSolr.js'
@@ -33,6 +34,8 @@ import {
 } from '@/logic/textReuse/solr.js'
 import { parseOrderBy } from '@/util/queryParameters.js'
 import { SolrNamespaces } from '@/solr.js'
+
+const ResolutionByName = { day: Resolution.Day, month: Resolution.Month, year: Resolution.Year } as const
 
 interface ClusterIdAndTextAndPermission {
   id: any
@@ -237,21 +240,19 @@ export class TextReuseClusters {
 
     // fetch cluster extra details
 
-    const extraClusterDetailsRequest = buildSolrRequestForExtraClusterDetails(id, cluster.cluster?.timeCoverage as any)
+    const timeCoverage = clusters.find(({ id }) => id === cluster.cluster?.id)?.timeCoverage
+    const extraClusterDetailsRequest = buildSolrRequestForExtraClusterDetails(id, timeCoverage)
 
     const extraClusterDetailsResponse = await this.solr.select(this.solr.namespaces.TextReusePassages, {
       body: extraClusterDetailsRequest as any,
     })
-    const resolution = getTimelineResolution(
-      cluster.cluster?.timeCoverage?.from as any,
-      cluster.cluster?.timeCoverage?.to as any
-    )
+    const resolution = getTimelineResolution(timeCoverage?.from, timeCoverage?.to)
     const facets = getFacetsFromExtraClusterDetailsResponse(extraClusterDetailsResponse, resolution)
 
     cluster.details = { facets: await facetsWithItems(facets, this.mediaSourcesService) }
 
     cluster.details.facets = facetsWithCountry(cluster.details.facets)
-    cluster.details.resolution = resolution as any
+    cluster.details.resolution = ResolutionByName[resolution]
 
     return cluster
   }

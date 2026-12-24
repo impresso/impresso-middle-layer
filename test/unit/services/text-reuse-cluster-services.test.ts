@@ -1,5 +1,4 @@
 import { strict as assert } from 'assert'
-import { feathers } from '@feathersjs/feathers'
 import { TextReuseClusters } from '@/services/text-reuse-clusters/text-reuse-clusters.class.js'
 import clustersHooks from '@/services/text-reuse-clusters/text-reuse-clusters.hooks.js'
 import { TextReuseClusterPassages } from '@/services/text-reuse-cluster-passages/text-reuse-cluster-passages.class.js'
@@ -7,6 +6,7 @@ import passagesHooks from '@/services/text-reuse-cluster-passages/text-reuse-clu
 import { TextReuseConnectedClusters } from '@/services/text-reuse-connected-clusters/text-reuse-connected-clusters.class.js'
 import connectedHooks from '@/services/text-reuse-connected-clusters/text-reuse-connected-clusters.hooks.js'
 import { ArticlesTextReusePassages } from '@/services/articles-text-reuse-passages/articles-text-reuse-passages.class.js'
+import { setupTestApp, withConfig, withFeathersApp, withSolr, type TestAppFeature } from '../../helpers/app.js'
 
 const Restricted = 0b10 // not available to guests
 const Open = 0b1
@@ -33,61 +33,67 @@ const clusterDoc = (id: string) => ({
   max_date_dt: '1942-09-23T00:00:00Z',
 })
 
+const respond = (namespace: string, body: Record<string, any>) => {
+  if (body.facet?.connectedClusters) {
+    return { facets: { connectedClusters: { numBuckets: 2, buckets: [{ val: 'c1' }, { val: 'c2' }] } } }
+  }
+  if (body.facet?.date) {
+    const buckets = [
+      { val: '1940-04-01T00:00:00Z', count: 2 },
+      { val: '1940-05-01T00:00:00Z', count: 0 },
+      { val: '1942-09-01T00:00:00Z', count: 1 },
+    ]
+    return { facets: { count: 3, date: { buckets } } }
+  }
+  const docs =
+    namespace === 'tr_clusters'
+      ? [clusterDoc('c1'), clusterDoc('c2')]
+      : [passageDoc('c1', Restricted), passageDoc('c2', Open)]
+  // like Solr, only return the requested fields
+  const fields = body.fields?.split(',')
+  const pick = (doc: Record<string, any>) =>
+    fields ? Object.fromEntries(Object.entries(doc).filter(([key]) => fields.includes(key))) : doc
+  return { response: { numFound: 2, start: 0, docs: docs.map(pick) } }
+}
+
+/** Requested by the connected clusters service, which does not use it in these tests. */
+const withTextReuseClusters = (): TestAppFeature => ctx => {
+  ctx.serviceHandlers['text-reuse-clusters'] = () => ({})
+}
+
 const setup = () => {
-  const requests: { namespace: string; body: any }[] = []
-  const solr = {
-    namespaces: { TextReusePassages: 'tr_passages', TextReuseClusters: 'tr_clusters' },
-    // the stub added by `ensureServiceIsFeathersCompatible`
-    get() {},
-    async select(namespace: string, { body }: any) {
-      requests.push({ namespace, body })
-      if (body.facet?.connectedClusters) {
-        return { facets: { connectedClusters: { numBuckets: 2, buckets: [{ val: 'c1' }, { val: 'c2' }] } } }
-      }
-      if (body.facet?.date) {
-        const buckets = [
-          { val: '1940-04-01T00:00:00Z', count: 2 },
-          { val: '1940-05-01T00:00:00Z', count: 0 },
-          { val: '1942-09-01T00:00:00Z', count: 1 },
-        ]
-        return { facets: { count: 3, date: { buckets } } }
-      }
-      const docs =
-        namespace === 'tr_clusters'
-          ? [clusterDoc('c1'), clusterDoc('c2')]
-          : [passageDoc('c1', Restricted), passageDoc('c2', Open)]
-      // like Solr, only return the requested fields
-      const fields = body.fields?.split(',')
-      const pick = (doc: any) =>
-        fields ? Object.fromEntries(Object.entries(doc).filter(([key]) => fields.includes(key))) : doc
-      return { response: { numFound: 2, start: 0, docs: docs.map(pick) } }
-    },
+  const testApp = setupTestApp(
+    withSolr(),
+    withConfig('images', { rewriteRules: [] }),
+    withConfig('sequelizeClient', { query: async () => [], QueryTypes: { SELECT: 'SELECT' } }),
+    withTextReuseClusters(),
+    withFeathersApp()
+  )
+  const { mockSolr } = testApp
+  const requests: { namespace: string; body: Record<string, any> }[] = []
+  Object.assign(mockSolr.namespaces, { TextReuseClusters: 'tr_clusters' })
+  // the stub added by `ensureServiceIsFeathersCompatible`
+  Object.assign(mockSolr, { get() {} })
+  // the redaction hooks read this from the app they run in
+  testApp.feathersApp.set('images', testApp.app.get('images'))
+  mockSolr.select = async (namespace, { body }) => {
+    requests.push({ namespace, body })
+    return respond(namespace, body)
   }
-  const app: any = feathers()
-  app.set('images', { rewriteRules: [] })
-  app.set('sequelizeClient', { query: async () => [], QueryTypes: { SELECT: 'SELECT' } })
-  app.set('solrConfiguration', { namespaces: [] })
-  const internal: Record<string, any> = {
-    simpleSolrClient: solr,
-    'media-sources': { getLookup: async () => ({}) },
-    'text-reuse-clusters': {},
-  }
-  const service = app.service.bind(app)
-  app.service = (name: string) => internal[name] ?? service(name)
-  return { app, requests }
+  return { app: testApp.app, feathersApp: testApp.feathersApp, requests }
 }
 
 // Only the response hooks: authentication and rate limiting need the full app.
-const register = (app: any, name: string, service: any, hooks: any) => {
-  app.use(name, service)
-  app.service(name).hooks({ after: hooks.after })
-  return app.service(name)
+const register = (feathersApp: any, name: string, service: any, hooks: any) => {
+  feathersApp.use(name, service)
+  feathersApp.service(name).hooks({ after: hooks.after })
+  return feathersApp.service(name)
 }
 
 describe('Text reuse cluster services', () => {
   it('returns cluster passages and redacts those the user may not explore', async () => {
-    const { app } = setup()
-    const service = register(app, 'p', new TextReuseClusterPassages({}, app), passagesHooks)
+    const { app, feathersApp } = setup()
+    const service = register(feathersApp, 'p', new TextReuseClusterPassages({}, app), passagesHooks)
     const { passages, info } = await service.find({ query: { clusterId: 'c1' } })
 
     assert.equal(info.total, 2)
@@ -102,8 +108,8 @@ describe('Text reuse cluster services', () => {
   })
 
   it('returns connected clusters with redacted samples', async () => {
-    const { app } = setup()
-    const service = register(app, 'cc', new TextReuseConnectedClusters(app), connectedHooks)
+    const { app, feathersApp } = setup()
+    const service = register(feathersApp, 'cc', new TextReuseConnectedClusters(app), connectedHooks)
     const { clusters, total } = await service.find({ query: { clusterId: 'c0' } })
 
     assert.equal(total, 2)
@@ -116,8 +122,8 @@ describe('Text reuse cluster services', () => {
   })
 
   it('finds clusters in the web app with redacted samples', async () => {
-    const { app } = setup()
-    const service = register(app, 'c', new TextReuseClusters(app), clustersHooks)
+    const { app, feathersApp } = setup()
+    const service = register(feathersApp, 'c', new TextReuseClusters(app), clustersHooks)
     const { clusters } = await service.find({ query: { text: 'x' }, sanitized: { filters: [] } })
 
     assert.equal(clusters.length, 2)
@@ -126,8 +132,8 @@ describe('Text reuse cluster services', () => {
   })
 
   it('returns month buckets for clusters spanning between a month and three years', async () => {
-    const { app, requests } = setup()
-    const service = register(app, 'c', new TextReuseClusters(app), clustersHooks)
+    const { app, feathersApp, requests } = setup()
+    const service = register(feathersApp, 'c', new TextReuseClusters(app), clustersHooks)
     const { details } = await service.get('c1', { query: { include_details: true } })
 
     const { date } = requests.find(({ body }) => body.facet?.date)!.body.facet
