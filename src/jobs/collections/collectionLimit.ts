@@ -14,8 +14,10 @@ export function checkSize(size: number, limit = CollectionLimit) {
   }
 }
 
-// Called under the collection row lock. Only fetch membership when overlap could
-// change the outcome. Read only IDs to calculate the final distinct count.
+/**
+ * Called under the collection row lock. Only fetches membership when overlap could
+ * change the outcome. Reads only IDs to calculate the final distinct count.
+ */
 export async function checkCapacity(
   app: ImpressoApplication,
   pair: CollectionIdPair,

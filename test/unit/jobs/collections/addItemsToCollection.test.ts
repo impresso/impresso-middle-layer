@@ -86,6 +86,8 @@ describe('addItemsToCollection job', () => {
   const runQuery = (testApp: ReturnType<typeof setupJobApp>) => {
     const handler = createJobHandler(testApp.app)
     return handler({
+      id: '1',
+      name: 'addQueryResultItemsToCollection',
       data: { userId: '1', collectionId: 'coll1', filters: [], solrNamespace: 'search', queryLimit: 100000 },
     })
   }

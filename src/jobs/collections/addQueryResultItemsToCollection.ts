@@ -1,5 +1,6 @@
 import { Job } from 'bullmq'
 import { ImpressoApplication } from '@/types.js'
+import { logger } from '@/logger.js'
 import { addItemsToCollection } from './addItemsToCollection.js'
 import { checkSize, CollectionLimit } from './collectionLimit.js'
 import { SolrNamespace } from '@/solr.js'
@@ -24,7 +25,7 @@ type AddQueryResultItemsToCollectionJob = Job<
 
 const PageSize = 1000
 
-// Reject oversized searches synchronously and repeat the check when the job runs.
+/** Reject oversized searches synchronously and repeat the check when the job runs. */
 export async function checkQuerySize(app: ImpressoApplication, data: AddQueryResultItemsToCollectionJobData) {
   const { solrNamespace, filters } = data
   const { query, filter, params } = buildSolrQuery(
@@ -42,7 +43,10 @@ export async function checkQuerySize(app: ImpressoApplication, data: AddQueryRes
 }
 
 export const createJobHandler = (app: ImpressoApplication) => {
-  return async (job: Pick<AddQueryResultItemsToCollectionJob, 'data'>) => {
+  return async (job: Pick<AddQueryResultItemsToCollectionJob, 'id' | 'name' | 'data'>) => {
+    logger.info(
+      `🔍 ➡️ 📚 Processing job ${job.id} ${job.name} to add query result items to collection: ${JSON.stringify(job.data)} `
+    )
     const { userId, collectionId, solrNamespace } = job.data
     const { body, count, limit } = await checkQuerySize(app, job.data)
     const ids = new Set<string>()
@@ -71,6 +75,10 @@ export const createJobHandler = (app: ImpressoApplication) => {
     }
     if (ids.size !== count) throw new Error('Unexpected search result count')
     if (ids.size) await addItemsToCollection(app, { userId, collectionId, itemIds: [...ids] })
+    logger.info(
+      `🔍 ➡️ 📚 Finished processing job ${job.id} ${job.name} to add query result items to collection: ${JSON.stringify(job.data)}. ` +
+        `Added all ${ids.size} matching items to the collection.`
+    )
     return undefined
   }
 }

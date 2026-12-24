@@ -169,11 +169,10 @@ export class CollectionsService implements ICollectionsService {
   }
 
   /**
-   * Internal method to get any non-deleted collection by ID.
-   * Does not check ownership or access level.
-   * Does not return totalItems count.
+   * Internal method to write to a collection while holding a lock on its database row.
+   * Coordinates the API and the workers across processes until the Solr commit completes.
+   * Throws `NotFound` unless the collection exists and belongs to the user.
    */
-  // Coordinate API and worker writers across processes until the Solr commit completes.
   async withLockedCollection(id: string, userId: string, write: (collection: IUserCollection) => Promise<void>) {
     const model = this.userCollectionDbModel
     await model.sequelize!.transaction(async transaction => {
@@ -187,6 +186,11 @@ export class CollectionsService implements ICollectionsService {
     })
   }
 
+  /**
+   * Internal method to get any non-deleted collection by ID.
+   * Does not check ownership or access level.
+   * Does not return totalItems count.
+   */
   async getInternal(id: Id, userId?: Id): Promise<IUserCollection | undefined> {
     const dbModel = await this.userCollectionDbModel.findOne({
       where: {
