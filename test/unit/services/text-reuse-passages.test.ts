@@ -1,31 +1,18 @@
 import { strict as assert } from 'assert'
 import type { Filter } from 'impresso-jscommons'
 import { TextReusePassages } from '@/services/text-reuse-passages/text-reuse-passages.class.js'
-import type { ImpressoApplication } from '@/types.js'
+import { setupTestApp, withSolr } from '../../helpers/app.js'
 
 const passage = (id: string, clusterId: string) => ({ id, cluster_id_s: clusterId, ci_id_s: id })
 
 const buildService = (respond: (body: Record<string, any>) => Record<string, any>) => {
+  const { app, mockSolr } = setupTestApp(withSolr())
   const requests: Record<string, any>[] = []
-  const solr = {
-    namespaces: { TextReusePassages: 'tr_passages' },
-    select: async (_namespace: string, { body }: { body: Record<string, any> }) => {
-      requests.push(body)
-      return respond(body)
-    },
+  mockSolr.select = async (_namespace, { body }) => {
+    requests.push(body)
+    return respond(body)
   }
-  const app: Pick<ImpressoApplication, 'service' | 'get'> = {
-    service(name: string): any {
-      if (name === 'simpleSolrClient') return solr
-      throw new Error(`Unexpected service request: ${name}`)
-    },
-    get(name: string): any {
-      if (name === 'solrConfiguration') return { namespaces: {} }
-      if (name === 'features') return {}
-      return undefined
-    },
-  }
-  return { service: new TextReusePassages(app as ImpressoApplication), requests }
+  return { service: new TextReusePassages(app), requests }
 }
 
 /** Solr answers for a grouped search: one request for the groups, one for their number. */
@@ -50,7 +37,7 @@ describe('TextReusePassages', () => {
   it('groups passages across shards and keeps the query filters', async () => {
     const { service, requests } = buildService(groupedResponse(['a', 'b'], 40))
     const result = await service.find({
-      query: { filters, group_by: 'textReuseClusterId', limit: 2, offset: 4, order_by: '-clusterSize' as any },
+      query: { filters, group_by: 'textReuseClusterId', limit: 2, offset: 4, order_by: '-clusterSize' },
     })
 
     assert.equal(requests.length, 2)

@@ -23,9 +23,12 @@ export const GroupByValues = ['textReuseClusterId']
 
 const DefaultLimit = 10
 
+type OrderByKey = keyof typeof OrderByKeyToField
+
 interface FindQuery {
   filters: Filter[]
-  order_by?: keyof typeof OrderByKeyToField
+  /** A leading `-` means descending. */
+  order_by?: OrderByKey | `-${OrderByKey}`
   group_by?: keyof typeof SolrFields
   limit?: number
   offset?: number
