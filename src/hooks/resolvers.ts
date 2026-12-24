@@ -61,9 +61,7 @@ export const resolveTextReuseClusters = () => async (context: HookContext<Impres
       query: {
         filters: [{ type: 'textReuseCluster', q: ids }],
         group_by: 'textReuseClusterId',
-        // RK: x10 is a workaround for a Solr cluster that may return more items than IDs.
-        // See https://impresso.slack.com/archives/CAHFF9TD1/p1756911197866689
-        limit: ids.length * 10,
+        limit: ids.length,
       },
     })
     .then(({ data }: { data: any }) => {
