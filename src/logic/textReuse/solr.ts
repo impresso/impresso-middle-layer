@@ -61,6 +61,7 @@ export interface Passage {
   date?: string
   pageNumbers?: number[]
   pageRegions?: number[][]
+  bitmapExplore?: number
 }
 
 export interface Cluster {
@@ -158,6 +159,7 @@ function convertSolrPassageDocToPassage(doc: SolrDoc): Passage {
       date: get(doc, PassageFields.Date),
       pageNumbers: get(doc, PassageFields.PageNumbers),
       pageRegions: parsePageRegions(get(doc, PassageFields.PageRegions)),
+      bitmapExplore: get(doc, PassageFields.PermissionsBitmapExplore),
     },
     isUndefined
   ) as Passage
@@ -208,6 +210,8 @@ function getTextReusePassagesClusterIdsSearchRequestForText(
       PassageFields.ContentTextFR,
       PassageFields.ContentTextDE,
       PassageFields.ContentTextEN,
+      PassageFields.PermissionsBitmapExplore,
+      PassageFields.PermissionsBitmapGetTranscript,
     ].join(','),
     fq: `{!collapse field=${PassageFields.ClusterId} max=ms(${PassageFields.Date})}`,
   }
@@ -236,6 +240,8 @@ function getLatestTextReusePassageForClusterIdRequest(
       PassageFields.ContentTextFR,
       PassageFields.ContentTextDE,
       PassageFields.ContentTextEN,
+      PassageFields.PermissionsBitmapExplore,
+      PassageFields.PermissionsBitmapGetTranscript,
     ].join(','),
     fq: `{!collapse field=${PassageFields.ClusterId} max=ms(${PassageFields.Date})}`,
   }
@@ -331,9 +337,14 @@ function buildSolrRequestForExtraClusterDetails(
   const timeResolution = getTimelineResolution(from, to)
   let date: SolrFacetQueryParams = { ...(SolrMappings.tr_passages.facets.year as SolrTermsFacetQueryParams) }
   if (timeResolution === 'month') {
-    const yearmonthFacet = (SolrMappings.tr_passages.facets as Record<string, SolrFacetQueryParams | undefined>)
-      .yearmonth
-    date = { ...(yearmonthFacet as SolrTermsFacetQueryParams) }
+    // The index has no "year and month" field, so months are ranges of the date
+    // field, aligned to the first day of the month.
+    date = {
+      ...(SolrMappings.tr_passages.facets.daterange as SolrRangeFacetQueryParams),
+      start: asISOTime(from && `${from.slice(0, 7)}-01`),
+      end: asISOTime(to, true),
+      gap: '+1MONTH',
+    }
   }
   if (timeResolution === 'day') {
     // "daterange" is a "range" facet. To speed up the query we constrain it by
@@ -356,20 +367,31 @@ function buildSolrRequestForExtraClusterDetails(
   }
 }
 
-function getFacetsFromExtraClusterDetailsResponse(solrResponse: SolrSelectResponse): FacetResult[] {
+/** Month ranges start on the first day of a month. Clients expect `YYYY-MM` and only months with passages. */
+const toMonthBuckets = (buckets: Bucket[]): Bucket[] =>
+  buckets.filter(({ count }) => count).map(bucket => ({ ...bucket, val: String(bucket.val).slice(0, 7) }))
+
+function getFacetsFromExtraClusterDetailsResponse(
+  solrResponse: SolrSelectResponse,
+  resolution?: ReturnType<typeof getTimelineResolution>
+): FacetResult[] {
   const facetsObject = get(solrResponse, 'facets', {}) as Record<string, { numBuckets?: number; buckets?: Bucket[] }>
   const facetsIds = Object.keys(facetsObject).filter(key => key !== 'count')
 
   const facets = facetsIds.map(id => {
     const facetObject = facetsObject[id]
+    const buckets = facetObject.buckets ?? []
+
+    if (id === 'date' && resolution === 'month') {
+      const monthBuckets = toMonthBuckets(buckets)
+      return { type: id, numBuckets: monthBuckets.length, buckets: monthBuckets }
+    }
 
     return {
       type: id,
       numBuckets:
-        facetObject.numBuckets != null && facetObject.numBuckets >= 0
-          ? facetObject.numBuckets
-          : (facetObject.buckets ?? []).length,
-      buckets: facetObject.buckets ?? [],
+        facetObject.numBuckets != null && facetObject.numBuckets >= 0 ? facetObject.numBuckets : buckets.length,
+      buckets,
     }
   })
   return facets

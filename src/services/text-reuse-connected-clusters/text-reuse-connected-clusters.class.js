@@ -1,4 +1,5 @@
 import { getToSelect } from '@/util/solr/adapters.js'
+import { OpenPermissions } from '@/util/bigint.js'
 import { mapValues, groupBy } from 'lodash-es'
 import {
   buildConnectedClustersRequest,
@@ -11,9 +12,10 @@ import {
 
 function buildResponseClusters(clusters, clusterIdsAndText) {
   const clustersById = mapValues(groupBy(clusters, 'id'), v => v[0])
-  return clusterIdsAndText.map(({ id, text: textSample }) => ({
+  return clusterIdsAndText.map(({ id, text: textSample, permissionBitmapExplore }) => ({
     cluster: clustersById[id],
     textSample,
+    bitmapExplore: BigInt(permissionBitmapExplore ?? OpenPermissions),
   }))
 }
 
@@ -49,14 +51,14 @@ class TextReuseConnectedClusters {
     }
 
     const sampleTextsPromise = this.solr
-      .get(
+      .select(
         this.solr.namespaces.TextReusePassages,
         getToSelect(getLatestTextReusePassageForClusterIdRequest(clustersIds))
       )
       .then(getClusterIdsTextAndPermissionsFromPassagesSolrResponse)
 
     const clustersPromise = this.solr
-      .selectOne(this.solr.namespaces.TextReuseClusters, getToSelect(getTextReuseClustersRequestForIds(clustersIds)))
+      .select(this.solr.namespaces.TextReuseClusters, getToSelect(getTextReuseClustersRequestForIds(clustersIds)))
       .then(convertClustersSolrResponseToClusters)
 
     const [clusterIdsAndTextAndPermissions, clusters] = await Promise.all([sampleTextsPromise, clustersPromise])
