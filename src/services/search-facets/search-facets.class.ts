@@ -316,6 +316,10 @@ const ContentItemIdFieldInNamespace: Record<SolrNamespaceWithContentItemField, s
   images: 'linked_ci_s',
 }
 
+type KnnNode = Extract<SolrQueryNode, { knn: { f: string } }>
+
+const isKnnNode = (node: SolrQueryNode): node is KnnNode => typeof node === 'object' && 'knn' in node
+
 /**
  * Build the `join` filter that links the collection-items index to the
  * content item index, restricting collection items to those matching the
@@ -324,6 +328,11 @@ const ContentItemIdFieldInNamespace: Record<SolrNamespaceWithContentItemField, s
  * The subquery of a JoinQParser only accepts a classic query string, so the
  * query/filter nodes produced by `buildSolrQuery` are serialised back to a
  * string with `queryNodeToString`.
+ *
+ * A similarity (KNN) query needs its filters in `preFilter`, even if there are none:
+ * - Solr reads everything after `{!knn ...}` as the vector, so nothing can be appended with `AND`.
+ * - Without `preFilter`, Solr applies the filters of the whole request to the similarity search.
+ *   They contain this very join, so the query would refer to itself.
  */
 export const buildCollectionJoinFilter = (
   contentItemIdField: string,
@@ -332,9 +341,10 @@ export const buildCollectionJoinFilter = (
   query: SolrQueryNode,
   filters: SolrQueryNode[]
 ): SolrQueryNode => {
-  const subQueryParts = [queryNodeToString(query), ...filters.map(node => `filter(${queryNodeToString(node)})`)].filter(
-    part => part.trim() !== ''
-  )
+  const filterClauses = filters.map(node => `filter(${queryNodeToString(node)})`)
+  const subQueryParts = isKnnNode(query)
+    ? [queryNodeToString({ knn: { ...query.knn, preFilter: filterClauses.join(' AND ') } })]
+    : [queryNodeToString(query), ...filterClauses].filter(part => part.trim() !== '')
 
   return {
     join: {
