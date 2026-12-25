@@ -106,6 +106,32 @@ describe('buildCollectionJoinFilter', () => {
     })
   })
 
+  describe('with a similarity (KNN) query', () => {
+    const knn: SolrQueryNode = { knn: { f: 'gte_multi_v768', topK: 10, query: '[0.5,0.25]' } }
+    const subQuery = (filters: SolrQueryNode[]) =>
+      (buildCollectionJoinFilter('id', 'search-index', 'new', knn, filters) as { join: { query: string } }).join.query
+
+    // Anything after the closing brace is read as the vector, so filters must go into the local params.
+    it('puts the filters into preFilter instead of appending them to the vector', () => {
+      assert.equal(
+        subQuery(['content_length_i:[1 TO *]', { bool: { must: ['*:*'], must_not: ['lg_s:en'] } }]),
+        "{!knn f=gte_multi_v768 topK=10 preFilter='filter(content_length_i:[1 TO *]) AND filter((*:* AND NOT lg_s:en))'}[0.5,0.25]"
+      )
+    })
+
+    // Without it Solr would apply the filters of the request, which include the join itself.
+    it('sends an empty preFilter when there are no filters', () => {
+      assert.equal(subQuery([]), "{!knn f=gte_multi_v768 topK=10 preFilter=''}[0.5,0.25]")
+    })
+
+    it('escapes quotes and backslashes in filters', () => {
+      assert.equal(
+        subQuery([String.raw`content_txt_fr:"l'eau \"x\""`]),
+        String.raw`{!knn f=gte_multi_v768 topK=10 preFilter='filter(content_txt_fr:"l\'eau \\"x\\"")'}[0.5,0.25]`
+      )
+    })
+  })
+
   it('throws a descriptive error when a node cannot be embedded in a join subquery', () => {
     assert.throws(
       () => buildCollectionJoinFilter('id', 'search-index', 'legacy', { bool: {} }, []),
