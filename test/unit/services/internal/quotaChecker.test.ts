@@ -88,6 +88,7 @@ describe('redis quota checker', () => {
     redisGet.onSecondCall().resolves('0')
 
     assert.deepEqual(await checker.getState('user-1'), {
+      enabled: true,
       currentPosition: 42,
       quota: 100,
       percentageUsed: 42,

@@ -91,6 +91,23 @@ describe('v3 entities', () => {
     })
   })
 
+  it('passes the HDS identifier and Wikipedia article to the public API for every wikidata type', () => {
+    const resources = { hdsId: '004642', wikipedia: { language: 'en' as const, title: 'Philipp Etter' } }
+    for (const type of ['item', 'human', 'location']) {
+      const details = transformEntityDetails({
+        id: 'Q532343',
+        name: 'Philipp Etter',
+        type: 'person',
+        countItems: 1,
+        countMentions: 1,
+        wikidataId: 'Q532343',
+        wikidata: { id: 'Q532343', type, labels: {}, descriptions: {}, images: [], ...resources },
+      })
+      assert.equal(details.wikidataDetails?.hdsId, resources.hdsId)
+      assert.deepEqual(details.wikidataDetails?.wikipedia, resources.wikipedia)
+    }
+  })
+
   it('maps agencies and radio stations, and handles absent optional totals', () => {
     const entity = Entity.solrFactory()({ ...document, ner_entity_type_s: 'pressagency', mention_count_l: undefined })
     assert.equal(entity.type, 'newsagency')

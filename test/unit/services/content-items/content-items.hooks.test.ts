@@ -39,6 +39,7 @@ const researcher: SlimUser = {
 const allowAllQuotaChecker: IQuotaChecker = {
   check: async () => ({ allowed: true, count: 1, wasCounted: true, windowStart: 0, secondsUntilReset: 0 }),
   getState: async () => ({
+    enabled: true,
     currentPosition: 0,
     quota: 0,
     percentageUsed: 0,
@@ -50,6 +51,7 @@ const allowAllQuotaChecker: IQuotaChecker = {
 const serializedAccessBitmaps = { getTranscript: 'AQ==' }
 
 const quotaState = {
+  enabled: true,
   currentPosition: 0,
   quota: 0,
   percentageUsed: 0,

@@ -15,6 +15,7 @@ import collections from './collections/collections.service.js'
 import textReusePassages from './text-reuse-passages/text-reuse-passages.service.js'
 import textReuseClusters from './text-reuse-clusters/text-reuse-clusters.service.js'
 import version from './version/version.service.js'
+import quota from './quota/quota.service.js'
 import searchFacets from './search-facets/search-facets.service.js'
 import entities from './entities/entities.service.js'
 import impressoNer from './impresso-ner/impresso-ner.service.js'
@@ -86,6 +87,7 @@ const publicApiServices = [
   { name: 'text-reuse-passages', init: textReusePassages },
   { name: 'text-reuse-clusters', init: textReuseClusters },
   { name: 'version', init: version },
+  { name: 'quota', init: quota },
   { name: 'search-facets', init: searchFacets },
   { name: 'entities', init: entities },
   { name: 'impresso-ner', init: impressoNer },
