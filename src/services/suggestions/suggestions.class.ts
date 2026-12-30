@@ -5,7 +5,7 @@ import type { SolrNamespace } from '@/solr.js'
 import { SolrNamespaces } from '@/solr.js'
 import { EntityTypeAliases } from '@/utils/entity.utils.js'
 
-import { parse as chronoParse } from 'chrono-node'
+import { parse as chronoParse, type ParsedComponents } from 'chrono-node'
 import moment from 'moment'
 
 import { toPlainText } from '@/helpers.js'
@@ -83,7 +83,18 @@ const asRegexSuggestions = async (query: SuggestionQuery): Promise<IRegexSuggest
   return []
 }
 
-const asDaterangeSuggestions = async (query: SuggestionQuery): Promise<IDateRangeSuggestion[]> => {
+/** The smallest unit the user actually typed. Chrono fills in the missing ones (e.g. day 1). */
+const getPrecision = (date: ParsedComponents): 'day' | 'month' | 'year' => {
+  if (date.isCertain('day')) return 'day'
+  if (date.isCertain('month')) return 'month'
+  return 'year'
+}
+
+/** Content items are dated at midnight UTC: ignore the time and the server time zone. */
+const asUtcDay = (date: ParsedComponents) =>
+  moment.utc({ year: date.get('year')!, month: date.get('month')! - 1, day: date.get('day')! })
+
+export const asDaterangeSuggestions = async (query: SuggestionQuery): Promise<IDateRangeSuggestion[]> => {
   const myears = query.q.match(MULTI_YEAR_RANGE)
 
   if (myears) {
@@ -107,35 +118,22 @@ const asDaterangeSuggestions = async (query: SuggestionQuery): Promise<IDateRang
 
   if (asdate.length === 0) return []
 
-  const dateSuggestions: (IDateRangeSuggestion | undefined)[] = asdate.map(d => {
-    if (!d.start) {
-      return undefined
-    }
-    const start = moment.utc(d.start.date()).format()
-    let end: string | undefined
-    if (d.end?.get('day')) {
-      end = moment.utc(d.end.date()).endOf('day').format()
-    } else if (d.end?.get('month')) {
-      end = moment.utc(d.end.date()).endOf('month').format()
-    } else if (d.end?.get('year')) {
-      end = moment.utc(d.end.date()).endOf('year').format()
-    } else if (d.start?.get('day')) {
-      end = moment.utc(d.start.date()).endOf('day').format()
-    } else if (d.start?.get('month')) {
-      end = moment.utc(d.start.date()).endOf('month').format()
-    } else if (d.start?.get('year')) {
-      end = moment.utc(d.start.date()).endOf('year').format()
-    }
+  const dateSuggestions = asdate.map(({ start, end, text }): IDateRangeSuggestion | undefined => {
+    // Without a year chrono assumes the current or next one, which is outside of the corpus.
+    if (!start.isCertain('year') && !end?.isCertain('year')) return undefined
 
-    if (!end) {
-      return undefined
-    }
+    const from = asUtcDay(start).startOf(getPrecision(start))
+    const to = asUtcDay(end ?? start).endOf(getPrecision(end ?? start))
+
+    // "December to February 1911": the year is only given for the end of the range.
+    if (from.isAfter(to) && !start.isCertain('year')) from.subtract(1, 'year')
+
     return {
-      type: 'daterange' as const,
-      text: d.text,
-      context: 'include' as const,
-      daterange: `${start} TO ${end}`,
-    } satisfies IDateRangeSuggestion
+      type: 'daterange',
+      text,
+      context: 'include',
+      daterange: `${from.format()} TO ${to.format()}`,
+    }
   })
 
   return dateSuggestions.filter(isDateRangeSuggestion)

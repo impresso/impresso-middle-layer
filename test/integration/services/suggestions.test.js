@@ -72,7 +72,7 @@ describe("'suggestions' service", function () {
         q: 'october 1950 to october 1951',
       },
     })
-    assert.strictEqual(suggestions.data[0].daterange, '1950-10-01T10:00:00Z TO 1951-10-31T23:59:59Z')
+    assert.strictEqual(suggestions.data[0].daterange, '1950-10-01T00:00:00Z TO 1951-10-31T23:59:59Z')
   })
 
   it('one month', async () => {
@@ -82,7 +82,7 @@ describe("'suggestions' service", function () {
       },
     })
 
-    assert.strictEqual(suggestions.data[0].daterange, '1956-10-01T10:00:00Z TO 1956-10-31T23:59:59Z')
+    assert.strictEqual(suggestions.data[0].daterange, '1956-10-01T00:00:00Z TO 1956-10-31T23:59:59Z')
   })
 
   it('exact match with partial q', async () => {
