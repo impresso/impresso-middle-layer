@@ -89,6 +89,11 @@ indexes:
         field: meta_year_i
         rule: value
         destination: filter
+      # Month of publication in any year, from 1 (January) to 12 (December).
+      month:
+        field: meta_month_i
+        rule: value
+        destination: filter
       type:
         field: item_type_s
         rule: value
