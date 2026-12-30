@@ -915,8 +915,8 @@ export type DescriptiveKeywords = [string, ...string[]];
 /**
  * Classification value from Level 0 of the Image1 Typology V2 taxonomy. Classifies whether the detected page region is a visual content or a non-visual region incorrectly identified as an image during layout recognition.
  */
-export type ImageTypologyV2Level0ClassVisualContent = (Image1 | NotAnImage | Undetermined) &
-  (((Image1 | NotAnImage | Undetermined) & string) | (null & (Image1 | NotAnImage | Undetermined)));
+export type ImageTypologyV2Level0ClassVisualContent = (Image1 | NonImageRegion | Undetermined) &
+  (((Image1 | NonImageRegion | Undetermined) & string) | (null & (Image1 | NonImageRegion | Undetermined)));
 
 /**
  * A visual content intended to be classified.
@@ -924,9 +924,9 @@ export type ImageTypologyV2Level0ClassVisualContent = (Image1 | NotAnImage | Und
 export type Image1 = "image";
 
 /**
- * A non-visual page region, such as enlarged lettering, incorrectly identified as an image.
+ * A page region detected as an image during layout recognition, but classified as non-image content, such as enlarged lettering.
  */
-export type NotAnImage = "not_image";
+export type NonImageRegion = "not_image";
 
 /**
  * The classification could not be determined, or does not apply at this level.

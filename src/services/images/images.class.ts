@@ -11,11 +11,13 @@ import type { Image as ImageDocument } from '@/models/consolidated/solr/index.js
 import { SolrNamespaces } from '@/solr.js'
 import { ImpressoApplication } from '@/types.js'
 import { getV3CompatibleIIIFUrl, sanitizeIiifImageUrl } from '@/util/iiif.js'
+import { invertRecord } from '@/util/fn.js'
 import { isTrue } from '@/util/queryParameters.js'
 import { buildSolrQuery, SolrQueryNode } from '@/util/solr/queryBuilder.js'
 import { vectorToCanonicalEmbedding } from '@/services/impresso-embedder/impresso-embedder.class.js'
 import { MediaSources } from '@/services/media-sources/media-sources.class.js'
 import { bigIntToBase64Bytes, OpenPermissions } from '@/util/bigint.js'
+import visualContentSchema from '../../../impresso-schemas/json/impresso-2/semantic-enrichment/common/image-typology-v2-class.l0.v1.schema.json' with { type: 'json' }
 
 const DefaultLimit = 10
 export const ImageSimilarityVectorField: keyof ImageDocument = 'dinov2_emb_v1024' satisfies keyof ImageDocument
@@ -151,18 +153,20 @@ const EmbeddingsFieldsWithModelTag: [EmbeddingField, string][] = [
   ['siglip_emb_v768', 'siglip2-768'],
 ]
 
+const visualContentLabels = Object.fromEntries(
+  visualContentSchema.oneOf.flatMap(({ const: value, title }) => (value == null ? [] : [[value, title]]))
+) as Record<string, string>
+
 /**
  * Mapping of image type field to a mapping of their Solr values to their labels.
+ * The labels of `type_l0_tp` are the titles in `impresso-schemas`.
  * Keep in sync with this: https://github.com/impresso/impresso-pyindexing/blob/61f4504ca71c7d856e52885415b43e9863a77f6f/impresso_solr/solr_importers/enum.py#L55
  */
 export const ImageTypeValueLookup: Record<
   keyof Pick<ImageDocument, 'type_l0_tp' | 'type_l1_tp' | 'type_l2_tp' | 'type_l3_tp'>,
   Record<string, string>
 > = {
-  type_l0_tp: {
-    image: 'Image',
-    not_image: 'Not an Image',
-  },
+  type_l0_tp: visualContentLabels,
   type_l1_tp: {
     photograph: 'Photograph',
     not_photograph: 'Not a Photograph',
@@ -196,6 +200,17 @@ export const ImageTypeValueLookup: Record<
     other: 'Other',
   },
 }
+
+/** Former labels, still accepted in filters so that existing links keep working. */
+const FormerImageTypeLabels: Partial<Record<keyof typeof ImageTypeValueLookup, Record<string, string>>> = {
+  type_l0_tp: { 'Not an Image': 'not_image' },
+}
+
+/** Solr value of an image type given as a value, a label or a former label. */
+export const toImageTypeValue = (field: keyof typeof ImageTypeValueLookup, valueOrLabel: string): string =>
+  FormerImageTypeLabels[field]?.[valueOrLabel] ??
+  invertRecord(ImageTypeValueLookup[field] ?? {})[valueOrLabel] ??
+  valueOrLabel
 
 const toTypes = (doc: ImageDocument): Image['imageTypes'] => {
   const types: Image['imageTypes'] = {}

@@ -6,10 +6,9 @@ import {
 } from '@/models/generated/app/configuration.js'
 import { Filter, FilterPrecision } from '@/models/index.js'
 import { SupportedLanguageCodes } from '@/models/solr.js'
-import { ImageTypeValueLookup } from '@/services/images/images.class.js'
+import { ImageTypeValueLookup, toImageTypeValue } from '@/services/images/images.class.js'
 import { SolrNamespace, SolrNamespaces } from '@/solr.js'
 import { InvalidArgumentError } from '@/util/error.js'
-import { invertRecord } from '@/util/fn.js'
 import capitalisedValueFilterBuilder from '@/util/solr/filterBuilders/capitalisedValue.js'
 import { escapeValue, idValueBuilder, phraseValueBuilder, valueBuilder } from '@/util/solr/filterBuilders/value.js'
 import { readFileSync } from 'fs'
@@ -499,12 +498,11 @@ const imageTypeValueOrLabelHandler = (
   field: keyof typeof ImageTypeValueLookup,
   ruleName: string
 ) => {
-  const lookup = invertRecord(ImageTypeValueLookup[field] ?? {})
   const filtersWithValues = filters.map(f => {
     if (Array.isArray(f.q)) {
-      return { ...f, q: f.q.map(v => lookup[v] ?? v) }
+      return { ...f, q: f.q.map(v => toImageTypeValue(field, v)) }
     } else if (f.q != null) {
-      return { ...f, q: lookup[f.q] ?? f.q }
+      return { ...f, q: toImageTypeValue(field, f.q) }
     } else {
       return f
     }
