@@ -1,5 +1,6 @@
 import { BadRequest } from '@feathersjs/errors'
 import { SolrMappings } from '@/data/constants.js'
+import { withAccurateCounts } from '@/data/types.js'
 
 /**
  * @typedef {import('./index.d.ts').Response} Response
@@ -93,11 +94,11 @@ export function createSolrQuery(filters, facetsRequests, constraintFacets = [], 
     // 3. Otherwise create a standard facet entry.
     return {
       ...acc,
-      [type]: {
+      [type]: withAccurateCounts({
         ...facet,
         offset: offset == null ? facet.offset : offset,
         limit: limit == null ? facet.limit : limit,
-      },
+      }),
     }
   }, {})
 

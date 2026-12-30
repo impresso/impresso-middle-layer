@@ -16,6 +16,7 @@ import {
   SolrFacetQueryParams,
   SolrRangeFacetQueryParams,
   SolrTermsFacetQueryParams,
+  withAccurateCounts,
 } from '@/data/types.js'
 import {
   SelectQueryParameters,
@@ -124,7 +125,7 @@ interface ServiceOptions {
   collectionsIndexVersion: CollectionIndexVersion
 }
 
-const buildFacetsRequest = (
+export const buildFacetsRequest = (
   types: string[],
   index: IndexId,
   facetsQueryPart: FacetsQueryPart,
@@ -156,10 +157,10 @@ const buildFacetsRequest = (
     (acc, facetType) => {
       const facetParams = indexFacets[facetType as keyof typeof indexFacets] as SolrFacetQueryParams
       if (isSolrTermsFacetQueryParams(facetParams)) {
-        const combinedParams: SolrTermsFacetQueryParams = {
+        const combinedParams: SolrTermsFacetQueryParams = withAccurateCounts({
           ...facetParams,
           ...pick(facetsq, 'limit', 'offset', 'sort'),
-        }
+        })
         return { ...acc, [facetType]: combinedParams }
       } else if (isSolrRangeFacetQueryParams(facetParams)) {
         const combinedParams: SolrRangeFacetQueryParams = {
