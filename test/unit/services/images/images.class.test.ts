@@ -1,4 +1,5 @@
 import { strict as assert } from 'assert'
+import type { Filter } from '@/models/index.js'
 import { Images, OrderByChoices } from '@/services/images/images.class.js'
 import { setupTestApp, withSolr } from '../../../helpers/app.js'
 
@@ -48,6 +49,61 @@ describe('Images', () => {
       const serialized = JSON.stringify(testApp.solrSelectCalls[0].filter)
       assert.ok(serialized.includes('meta_issue_id_s'), serialized)
       assert.ok(serialized.includes('GDL-1900-01-01-a'), serialized)
+    })
+  })
+
+  describe('similarity search', () => {
+    const year1930: Filter = { type: 'daterange', q: '1930-01-01T00:00:00Z TO 1930-12-31T23:59:59Z' }
+    const caption: Filter = { type: 'title', q: ['jeep'] }
+    const embedding: Filter = {
+      type: 'embedding',
+      q: [`dinov2-1024:${Buffer.from(new Float32Array([0.5, 0.25]).buffer).toString('base64')}:24`],
+    }
+    const expectedKnn = { knn: { f: 'dinov2_emb_v1024', topK: 24, query: '[0.5,0.25]' } }
+    const lastCall = () => testApp.solrSelectCalls[testApp.solrSelectCalls.length - 1]
+
+    beforeEach(() => {
+      // The reference image is loaded first to get its embedding.
+      images.getImageDocument = async () => ({ dinov2_emb_v1024: [0.5, 0.25] }) as any
+    })
+
+    // Solr applies filters before the similarity search only if KNN is the main query.
+    it('sends the similarity clause as the main query and keeps filters separate', async () => {
+      await images.find({ query: { similar_to_image_id: 'image-1', limit: 24, filters: [year1930] } })
+
+      assert.deepEqual(lastCall().query, expectedKnn)
+      const filter = JSON.stringify(lastCall().filter)
+      assert.ok(filter.includes('1930-01-01'), filter)
+    })
+
+    it('turns caption searches into filters', async () => {
+      await images.find({ query: { similar_to_image_id: 'image-1', limit: 24, term: 'tour', filters: [caption] } })
+
+      assert.deepEqual(lastCall().query, expectedKnn)
+      const filter = JSON.stringify(lastCall().filter)
+      assert.ok(filter.includes('caption_txt:tour'), filter)
+      assert.ok(filter.includes('jeep'), filter)
+    })
+
+    it('does the same for an embedding filter', async () => {
+      await images.find({ query: { limit: 24, term: 'tour', filters: [embedding, year1930, caption] } })
+
+      assert.deepEqual(lastCall().query, expectedKnn)
+      const filter = JSON.stringify(lastCall().filter)
+      for (const part of ['1930-01-01', 'caption_txt:tour', 'jeep']) assert.ok(filter.includes(part), filter)
+    })
+
+    it('keeps caption searches in the main query without a similarity search', async () => {
+      await images.find({ query: { term: 'tour', filters: [caption] } })
+
+      const query = JSON.stringify(lastCall().query)
+      assert.ok(query.includes('caption_txt:tour') && query.includes('jeep'), query)
+      assert.deepEqual(lastCall().filter, [])
+    })
+
+    it('matches everything without a query', async () => {
+      await images.find({ query: {} })
+      assert.equal(lastCall().query, '*:*')
     })
   })
 })
