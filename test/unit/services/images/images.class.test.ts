@@ -52,6 +52,40 @@ describe('Images', () => {
     })
   })
 
+  describe('image types', () => {
+    const getImage = async (doc: Record<string, unknown>) => {
+      const service = new Images(
+        testApp.app,
+        testApp.app.service('simpleSolrClient'),
+        { getLookup: async () => ({}) } as any,
+        []
+      )
+      service.getImageDocument = async () =>
+        ({ id: 'i1', iiif_url_s: 'https://example.org/iiif/1/full/full/0/default.jpg', ...doc }) as any
+      return await service.get('i1')
+    }
+
+    it('returns the labels and the stored values', async () => {
+      const image = await getImage({ type_l0_tp: 'not_image', type_l1_tp: 'photograph', type_l3_tp: 'human_rep_scene' })
+      assert.deepEqual(image.imageTypes, {
+        visualContent: 'Possible non-image region',
+        technique: 'Photographic',
+        visualContentType: 'Scene with people',
+      })
+      assert.deepEqual(image.imageTypeValues, {
+        visualContent: 'not_image',
+        technique: 'photograph',
+        visualContentType: 'human_rep_scene',
+      })
+    })
+
+    it('leaves both out for an image without types', async () => {
+      const image = await getImage({})
+      assert.ok(!('imageTypes' in image))
+      assert.ok(!('imageTypeValues' in image))
+    })
+  })
+
   describe('similarity search', () => {
     const year1930: Filter = { type: 'daterange', q: '1930-01-01T00:00:00Z TO 1930-12-31T23:59:59Z' }
     const caption: Filter = { type: 'title', q: ['jeep'] }
