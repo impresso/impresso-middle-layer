@@ -581,6 +581,27 @@ export interface Image {
     visualContentType?: string;
   };
   /**
+   * The stored classification values behind the labels in `imageTypes`. Unlike the labels, they do not change when a class is renamed.
+   */
+  imageTypeValues?: {
+    /**
+     * Stored value of `imageTypes.visualContent`, such as `not_image`.
+     */
+    visualContent?: string;
+    /**
+     * Stored value of `imageTypes.technique`, such as `not_photograph`.
+     */
+    technique?: string;
+    /**
+     * Stored value of `imageTypes.communicationGoal`, such as `decorative`.
+     */
+    communicationGoal?: string;
+    /**
+     * Stored value of `imageTypes.visualContentType`, such as `human_rep_scene`.
+     */
+    visualContentType?: string;
+  };
+  /**
    * The media source of the image
    */
   mediaSourceRef: {
