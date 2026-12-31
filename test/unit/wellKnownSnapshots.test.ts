@@ -157,6 +157,7 @@ describe('well-known snapshots', () => {
       remove: unexpectedCollectionLookup,
       findByContentItems: unexpectedCollectionLookup,
       getInternal: unexpectedCollectionLookup,
+      withLockedCollection: unexpectedCollectionLookup,
     })
     app.use('special-membership-plans', {
       async get() {

@@ -95,6 +95,20 @@ describe('CollectionsService', () => {
     await testApp.sequelize.truncate({ cascade: true })
   })
 
+  it('locks only a live collection belonging to the writer', async () => {
+    await userModel.create(mockUser1 as any)
+    await userCollectionModel.create(mockCollectionForUser1 as any)
+    let writes = 0
+    const write = async () => {
+      writes++
+    }
+    await service.withLockedCollection('coll1', '1', write)
+    await assert.rejects(service.withLockedCollection('coll1', '2', write), /Collection not found/)
+    await userCollectionModel.update({ status: 'DEL' }, { where: { id: 'coll1' } })
+    await assert.rejects(service.withLockedCollection('coll1', '1', write), /Collection not found/)
+    assert.equal(writes, 1)
+  })
+
   describe('find', () => {
     it('returns the authenticated user collections with item counts from Solr', async () => {
       // create the collection in the database for user1
@@ -270,11 +284,7 @@ describe('CollectionsService', () => {
       await userCollectionModel.create(mockCollectionForUser1 as any)
       const slimUser = { id: mockUser1.id, uid: mockUser1.uid } as any
 
-      const result = await service.patch(
-        mockCollectionForUser1.id,
-        { title: 'Renamed collection' },
-        { user: slimUser }
-      )
+      const result = await service.patch(mockCollectionForUser1.id, { title: 'Renamed collection' }, { user: slimUser })
       assert.strictEqual(result.title, 'Renamed collection')
 
       const visibilityCalls = testApp.queueServiceCalls.filter(
