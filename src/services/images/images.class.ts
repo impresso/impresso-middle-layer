@@ -11,11 +11,16 @@ import type { Image as ImageDocument } from '@/models/consolidated/solr/index.js
 import { SolrNamespaces } from '@/solr.js'
 import { ImpressoApplication } from '@/types.js'
 import { getV3CompatibleIIIFUrl, sanitizeIiifImageUrl } from '@/util/iiif.js'
+import { invertRecord } from '@/util/fn.js'
 import { isTrue } from '@/util/queryParameters.js'
 import { buildSolrQuery, SolrQueryNode } from '@/util/solr/queryBuilder.js'
 import { vectorToCanonicalEmbedding } from '@/services/impresso-embedder/impresso-embedder.class.js'
 import { MediaSources } from '@/services/media-sources/media-sources.class.js'
 import { bigIntToBase64Bytes, OpenPermissions } from '@/util/bigint.js'
+import visualContentSchema from '../../../impresso-schemas/json/impresso-2/semantic-enrichment/common/image-typology-v2-class.l0.v1.schema.json' with { type: 'json' }
+import techniqueSchema from '../../../impresso-schemas/json/impresso-2/semantic-enrichment/common/image-typology-v2-class.l1.v1.schema.json' with { type: 'json' }
+import communicationGoalSchema from '../../../impresso-schemas/json/impresso-2/semantic-enrichment/common/image-typology-v2-class.l2.v1.schema.json' with { type: 'json' }
+import visualContentTypeSchema from '../../../impresso-schemas/json/impresso-2/semantic-enrichment/common/image-typology-v2-class.l3.v1.schema.json' with { type: 'json' }
 
 const DefaultLimit = 10
 export const ImageSimilarityVectorField: keyof ImageDocument = 'dinov2_emb_v1024' satisfies keyof ImageDocument
@@ -92,15 +97,17 @@ export class Images implements ImageService {
           },
         }
 
-      queryParts.push(`{!knn f=${ImageSimilarityVectorField} topK=${limit}}${JSON.stringify(vector)}`)
+      queryParts.push({
+        knn: { f: ImageSimilarityVectorField, topK: limit, query: JSON.stringify(vector) },
+      })
     }
 
-    const query = queryParts.length > 0 ? { bool: { must: queryParts } } : '*:*'
+    const { query, filter } = combineQueryClauses([...queryParts, extraQuery], filterQueryParts)
 
     const results = await this.solrClient.select<ImageDocument>(SolrNamespaces.Images, {
       body: {
-        query: extraQuery === '*:*' ? query : { bool: { must: [query, extraQuery] } },
-        filter: filterQueryParts,
+        query,
+        filter,
         limit,
         offset,
         ...(sort != null ? { sort } : {}),
@@ -143,6 +150,29 @@ export class Images implements ImageService {
   }
 }
 
+const isKnnNode = (node: SolrQueryNode): boolean => typeof node === 'object' && 'knn' in node
+
+/**
+ * Combines the query clauses of an image search.
+ *
+ * A similarity (KNN) clause must be the main query, not part of a `bool` query. Solr only applies
+ * the filters before the similarity search in that case. Otherwise it looks for the nearest images
+ * in the whole index first and then drops those that do not match the filters.
+ * See https://solr.apache.org/guide/solr/latest/query-guide/dense-vector-search.html
+ */
+const combineQueryClauses = (
+  clauses: SolrQueryNode[],
+  filter: SolrQueryNode[]
+): { query: SolrQueryNode; filter: SolrQueryNode[] } => {
+  const relevantClauses = clauses.filter(clause => clause !== '*:*')
+  const knnClause = relevantClauses.find(isKnnNode)
+
+  if (knnClause != null) {
+    return { query: knnClause, filter: [...filter, ...relevantClauses.filter(clause => clause !== knnClause)] }
+  }
+  return { query: relevantClauses.length > 0 ? { bool: { must: relevantClauses } } : '*:*', filter }
+}
+
 type EmbeddingField = keyof Pick<ImageDocument, 'openclip_emb_v768' | 'dinov2_emb_v1024' | 'siglip_emb_v768'>
 
 const EmbeddingsFieldsWithModelTag: [EmbeddingField, string][] = [
@@ -151,67 +181,83 @@ const EmbeddingsFieldsWithModelTag: [EmbeddingField, string][] = [
   ['siglip_emb_v768', 'siglip2-768'],
 ]
 
+interface ImageTypeClassSchema {
+  oneOf: { const: string | null; title: string }[]
+}
+
+const toLabels = ({ oneOf }: ImageTypeClassSchema): Record<string, string> =>
+  Object.fromEntries(oneOf.flatMap(({ const: value, title }) => (value == null ? [] : [[value, title]])))
+
+type ImageTypeField = keyof Pick<ImageDocument, 'type_l0_tp' | 'type_l1_tp' | 'type_l2_tp' | 'type_l3_tp'>
+
 /**
  * Mapping of image type field to a mapping of their Solr values to their labels.
- * Keep in sync with this: https://github.com/impresso/impresso-pyindexing/blob/61f4504ca71c7d856e52885415b43e9863a77f6f/impresso_solr/solr_importers/enum.py#L55
+ * The labels are the titles in `impresso-schemas`.
  */
-export const ImageTypeValueLookup: Record<
-  keyof Pick<ImageDocument, 'type_l0_tp' | 'type_l1_tp' | 'type_l2_tp' | 'type_l3_tp'>,
-  Record<string, string>
-> = {
+export const ImageTypeValueLookup: Record<ImageTypeField, Record<string, string>> = {
+  type_l0_tp: toLabels(visualContentSchema),
+  type_l1_tp: toLabels(techniqueSchema),
+  type_l2_tp: toLabels(communicationGoalSchema),
+  type_l3_tp: toLabels(visualContentTypeSchema),
+}
+
+/** Former labels, still accepted in filters so that existing links keep working. */
+const FormerImageTypeLabels: Record<ImageTypeField, Record<string, string>> = {
   type_l0_tp: {
-    image: 'Image',
-    not_image: 'Not an Image',
+    'Not an Image': 'not_image',
+    'Non-image region': 'not_image',
   },
   type_l1_tp: {
-    photograph: 'Photograph',
-    not_photograph: 'Not a Photograph',
+    Photograph: 'photograph',
+    'Not a Photograph': 'not_photograph',
   },
   type_l2_tp: {
-    decorative: 'Decorative',
-    informative_or_illustrative: 'Informative or Illustrative',
-    advertising: 'Advertising',
-    entertainment: 'Entertainment',
+    'Informative or Illustrative': 'informative_or_illustrative',
   },
   type_l3_tp: {
-    caricature_humoristic_drawing: 'Caricature or Humoristic Drawing',
-    comic_strip: 'Comic Strip',
-    illustrated_story: 'Illustrated Story',
-    game: 'Game',
-    graph: 'Graph',
-    technical_drawing: 'Technical Drawing',
-    human_rep_fashion_visual: 'Human Representation - Fashion Visual',
-    human_rep_portrait: 'Human Representation - Portrait',
-    human_rep_scene: 'Human Representation - Scene',
-    scenery_landscape: 'Scenery or Landscape',
-    map_geological: 'Map - Geological',
-    map_geopolitical: 'Map - Geopolitical',
-    map_physical_or_roadmap: 'Map - Physical or Roadmap',
-    map_plan: 'Map - Plan',
-    map_weather: 'Map - Weather',
-    weather_infographic: 'Weather Infographic',
-    non_figurative_visual_content: 'Non-Figurative Visual Content',
-    object: 'Object',
-    ornament_illustrated_title: 'Ornament or Illustrated Title',
-    other: 'Other',
+    'Caricature or Humoristic Drawing': 'caricature_humoristic_drawing',
+    'Comic Strip': 'comic_strip',
+    'Illustrated Story': 'illustrated_story',
+    'Technical Drawing': 'technical_drawing',
+    'Human Representation - Fashion Visual': 'human_rep_fashion_visual',
+    'Human Representation - Portrait': 'human_rep_portrait',
+    'Human Representation - Scene': 'human_rep_scene',
+    'Scenery or Landscape': 'scenery_landscape',
+    'Map - Geological': 'map_geological',
+    'Map - Geopolitical': 'map_geopolitical',
+    'Map - Physical or Roadmap': 'map_physical_or_roadmap',
+    'Map - Plan': 'map_plan',
+    'Map - Weather': 'map_weather',
+    'Weather Infographic': 'weather_infographic',
+    'Non-Figurative Visual Content': 'non_figurative_visual_content',
+    'Ornament or Illustrated Title': 'ornament_illustrated_title',
   },
 }
 
-const toTypes = (doc: ImageDocument): Image['imageTypes'] => {
-  const types: Image['imageTypes'] = {}
-  if (doc['type_l0_tp'] != null) {
-    types['visualContent'] = ImageTypeValueLookup['type_l0_tp'][doc['type_l0_tp']] ?? doc['type_l0_tp']
+/** Solr value of an image type given as a value, a label or a former label. */
+export const toImageTypeValue = (field: ImageTypeField, valueOrLabel: string): string =>
+  FormerImageTypeLabels[field][valueOrLabel] ?? invertRecord(ImageTypeValueLookup[field])[valueOrLabel] ?? valueOrLabel
+
+type ImageTypes = NonNullable<Image['imageTypes']>
+
+const ImageTypeKeys: [keyof ImageTypes, ImageTypeField][] = [
+  ['visualContent', 'type_l0_tp'],
+  ['technique', 'type_l1_tp'],
+  ['communicationGoal', 'type_l2_tp'],
+  ['visualContentType', 'type_l3_tp'],
+]
+
+/** Labels of the image types and the stored values behind them, for the levels with a value. */
+const toTypes = (doc: ImageDocument): Pick<Image, 'imageTypes' | 'imageTypeValues'> => {
+  const imageTypes: ImageTypes = {}
+  const imageTypeValues: NonNullable<Image['imageTypeValues']> = {}
+  for (const [key, field] of ImageTypeKeys) {
+    const value = doc[field]
+    if (value == null) continue
+    imageTypes[key] = ImageTypeValueLookup[field][value] ?? value
+    imageTypeValues[key] = value
   }
-  if (doc['type_l1_tp'] != null) {
-    types['technique'] = ImageTypeValueLookup['type_l1_tp'][doc['type_l1_tp']] ?? doc['type_l1_tp']
-  }
-  if (doc['type_l2_tp'] != null) {
-    types['communicationGoal'] = ImageTypeValueLookup['type_l2_tp'][doc['type_l2_tp']] ?? doc['type_l2_tp']
-  }
-  if (doc['type_l3_tp'] != null) {
-    types['visualContentType'] = ImageTypeValueLookup['type_l3_tp'][doc['type_l3_tp']] ?? doc['type_l3_tp']
-  }
-  return Object.keys(types).length > 0 ? types : undefined
+  return Object.keys(imageTypes).length > 0 ? { imageTypes, imageTypeValues } : {}
 }
 
 const toDataDomain = (value: string | undefined): NonNullable<Image['access']>['dataDomain'] =>
@@ -236,8 +282,6 @@ const toImage = (
       }).filter(v => v != null)
     : undefined
 
-  const imageTypes = toTypes(doc)
-
   return {
     id: doc.id!,
     ...(doc.linked_ci_s != null ? { contentItemId: doc.linked_ci_s } : {}),
@@ -251,7 +295,7 @@ const toImage = (
       name: mediaSources[doc.meta_journal_s!]?.name,
       type: 'newspaper',
     },
-    ...(imageTypes != null && Object.keys(imageTypes).length > 0 ? { imageTypes } : {}),
+    ...toTypes(doc),
     ...(embeddings != null && embeddings.length > 0 ? { embeddings } : {}),
     // Authorization information
     [AuthorizationBitmapsKey]: {

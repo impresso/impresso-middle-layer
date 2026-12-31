@@ -1,6 +1,8 @@
 import assert from 'assert'
 import {
   createSolrQuery,
+  getCommonFilters,
+  SearchQueriesComparison,
   normaliseFacetsInSolrResponse,
 } from '@/services/search-queries-comparison/search-queries-comparison.class'
 
@@ -133,6 +135,65 @@ describe('createSolrQuery', () => {
       assert.equal(entry.type, 'query')
       assert.equal(typeof entry.q, 'string')
     })
+  })
+})
+
+describe('getCommonFilters', () => {
+  const word = { type: 'string', context: 'include', op: 'OR', q: 'riese' }
+  const deOrFr = { type: 'language', context: 'include', op: 'OR', q: ['de', 'fr'] }
+  const deOrLb = { type: 'language', context: 'include', op: 'OR', q: ['de', 'lb'] }
+
+  it('combines "or" filters of the same type with AND', () => {
+    const filters = getCommonFilters([
+      [word, deOrFr],
+      [word, deOrLb],
+    ])
+    assert.deepEqual(filters, [word, deOrFr, deOrLb])
+    assert.deepEqual(createSolrQuery(filters, []).filter, [
+      { bool: { should: ['lg_s:de', 'lg_s:fr'], minimum_should_match: 1 } },
+      { bool: { should: ['lg_s:de', 'lg_s:lb'], minimum_should_match: 1 } },
+    ])
+  })
+
+  it('excludes the values excluded in either set', () => {
+    const exclude = q => ({ type: 'language', context: 'exclude', q })
+    const { filter } = createSolrQuery(getCommonFilters([[exclude('de')], [exclude('fr')]]), [])
+    assert.deepEqual(filter, [{ bool: { must: ['*:*'], must_not: ['lg_s:de', 'lg_s:fr'] } }])
+  })
+
+  it('combines date ranges with AND', () => {
+    const range = q => ({ type: 'daterange', q })
+    const { filter } = createSolrQuery(getCommonFilters([[range('1900 TO 1910')], [range('1905 TO 1920')]]), [])
+    assert.equal(filter.length, 2)
+  })
+
+  it('leaves out identical filters and uses one embedding', () => {
+    const embedding = q => ({ type: 'embedding', q })
+    assert.deepEqual(getCommonFilters([[deOrFr, embedding('m:a')], [{ ...deOrFr }, embedding('m:b')]]), [
+      deOrFr,
+      embedding('m:a'),
+    ])
+    assert.equal(getCommonFilters([[word], [{ ...word, op: 'AND', q: ['riese'] }]]).length, 1)
+  })
+
+  it('is used for the first query of a comparison', async () => {
+    const queries = []
+    const service = new SearchQueriesComparison()
+    service.solr = {
+      select: async (_, { body }) => {
+        queries.push(body)
+        return { facets: {} }
+      },
+    }
+    service.app = {
+      get: key => (key === 'solrConfiguration' ? { namespaces: [] } : {}),
+      service: () => ({}),
+    }
+    await service.create({ filtersSets: [[deOrFr], [deOrLb]], facets: [] })
+    assert.deepEqual(
+      queries.map(({ filter }) => filter.length),
+      [2, 1, 1]
+    )
   })
 })
 

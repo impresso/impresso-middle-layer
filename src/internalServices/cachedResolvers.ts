@@ -12,7 +12,7 @@ import {
   MediaSource as IMediaSource,
 } from '@/models/generated/app/entities.js'
 import { FacetWithLabel } from '@/models/generated/app/entities.js'
-import { ImageTypeValueLookup } from '@/services/images/images.class.js'
+import { ImageTypeValueLookup, toImageTypeValue } from '@/services/images/images.class.js'
 import SpecialMembershipAccess from '@/models/special-membership-access.model.js'
 export type CachedFacetType =
   | 'mediaSource'
@@ -165,7 +165,7 @@ const imageTypeResolver = async (id: string, field: keyof typeof ImageTypeValueL
   const lookup = ImageTypeValueLookup[field]
   return {
     id,
-    label: lookup[id] ?? id,
+    label: lookup[toImageTypeValue(field, id)] ?? id,
   } satisfies FacetWithLabel
 }
 

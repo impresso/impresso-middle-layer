@@ -135,6 +135,12 @@ export interface BaristaStreamChunk {
   remainingConversations?: number
 }
 
+/**
+ * Shown to the user when Barista reports an error.
+ * The original error can contain technical details, so it is only logged.
+ */
+export const BaristaErrorText = 'Barista could not answer. Please try again.'
+
 interface CreateParams {
   user?: SlimUser
   rateLimitingResult?: RateLimitingResult
@@ -233,6 +239,18 @@ export class BaristaProxy implements Pick<ServiceMethods<BaristaResponse, Barist
               if (parsed.type === 'done') {
                 // Stream is done
                 break
+              }
+
+              if (parsed.type === 'error') {
+                // Unlike other events, an error is a single message and is not wrapped in `messages`.
+                const errorSessionId = parsed.sessionId ?? sessionId
+                logger.error('Barista reported an error', { sessionId: errorSessionId, error: parsed.content })
+                eventEmitter.emit('barista-response', {
+                  type: 'chunk',
+                  data: [{ type: 'error', sessionId: errorSessionId, content: BaristaErrorText }],
+                  userUid,
+                })
+                continue
               }
 
               messages.push(parsed)

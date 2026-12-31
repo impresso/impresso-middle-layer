@@ -13,8 +13,7 @@ describe('filtersToSolr', () => {
       q: 'H. Allen Smith (represen',
     } satisfies Filter
     const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
-    const expectedQuery =
-      '(_text_:H. AND _text_:Allen AND _text_:Smith AND _text_:represen*)'
+    const expectedQuery = '(_text_:H. AND _text_:Allen AND _text_:Smith AND _text_:represen*)'
     assert.strictEqual(query, expectedQuery)
   })
 
@@ -230,7 +229,6 @@ describe('filtersToSolr', () => {
         '(title_txt_fr:* OR title_txt_de:* OR title_txt_en:* OR title_txt_it:* OR title_txt_es:* OR title_txt_nl:* OR title_txt:*)'
       )
     })
-
   })
 
   // `mention` surfaces are free text: `phraseValue` phrases multi-word values
@@ -242,7 +240,10 @@ describe('filtersToSolr', () => {
         type: 'mention',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-      assert.equal(query, '((pers_mention_ner_conf_dpfs:ab OR loc_mention_ner_conf_dpfs:ab OR org_mention_ner_conf_dpfs:ab OR pressagency_mention_ner_conf_dpfs:ab OR radiostation_mention_ner_conf_dpfs:ab) OR (pers_mention_ner_conf_dpfs:cd OR loc_mention_ner_conf_dpfs:cd OR org_mention_ner_conf_dpfs:cd OR pressagency_mention_ner_conf_dpfs:cd OR radiostation_mention_ner_conf_dpfs:cd))')
+      assert.equal(
+        query,
+        '((pers_mention_ner_conf_dpfs:ab OR loc_mention_ner_conf_dpfs:ab OR org_mention_ner_conf_dpfs:ab OR pressagency_mention_ner_conf_dpfs:ab OR radiostation_mention_ner_conf_dpfs:ab) OR (pers_mention_ner_conf_dpfs:cd OR loc_mention_ner_conf_dpfs:cd OR org_mention_ner_conf_dpfs:cd OR pressagency_mention_ner_conf_dpfs:cd OR radiostation_mention_ner_conf_dpfs:cd))'
+      )
     })
 
     it('mention with multi-word surface and exact precision', () => {
@@ -252,7 +253,10 @@ describe('filtersToSolr', () => {
         precision: 'exact',
       } satisfies Filter
       const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-      assert.equal(query, '(pers_mention_ner_conf_dpfs:"Marie Tissot" OR loc_mention_ner_conf_dpfs:"Marie Tissot" OR org_mention_ner_conf_dpfs:"Marie Tissot" OR pressagency_mention_ner_conf_dpfs:"Marie Tissot" OR radiostation_mention_ner_conf_dpfs:"Marie Tissot")')
+      assert.equal(
+        query,
+        '(pers_mention_ner_conf_dpfs:"Marie Tissot" OR loc_mention_ner_conf_dpfs:"Marie Tissot" OR org_mention_ner_conf_dpfs:"Marie Tissot" OR pressagency_mention_ner_conf_dpfs:"Marie Tissot" OR radiostation_mention_ner_conf_dpfs:"Marie Tissot")'
+      )
     })
 
     it('mention with soft precision is ignored', () => {
@@ -262,7 +266,10 @@ describe('filtersToSolr', () => {
         precision: 'soft',
       } satisfies Filter
       const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-      assert.equal(query, '(pers_mention_ner_conf_dpfs:"Marie Tissot" OR loc_mention_ner_conf_dpfs:"Marie Tissot" OR org_mention_ner_conf_dpfs:"Marie Tissot" OR pressagency_mention_ner_conf_dpfs:"Marie Tissot" OR radiostation_mention_ner_conf_dpfs:"Marie Tissot")')
+      assert.equal(
+        query,
+        '(pers_mention_ner_conf_dpfs:"Marie Tissot" OR loc_mention_ner_conf_dpfs:"Marie Tissot" OR org_mention_ner_conf_dpfs:"Marie Tissot" OR pressagency_mention_ner_conf_dpfs:"Marie Tissot" OR radiostation_mention_ner_conf_dpfs:"Marie Tissot")'
+      )
     })
 
     it('mention with empty array', () => {
@@ -271,7 +278,10 @@ describe('filtersToSolr', () => {
         type: 'mention',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Search, [], {})
-      assert.equal(query, '(pers_mention_ner_conf_dpfs:* OR loc_mention_ner_conf_dpfs:* OR org_mention_ner_conf_dpfs:* OR pressagency_mention_ner_conf_dpfs:* OR radiostation_mention_ner_conf_dpfs:*)')
+      assert.equal(
+        query,
+        '(pers_mention_ner_conf_dpfs:* OR loc_mention_ner_conf_dpfs:* OR org_mention_ner_conf_dpfs:* OR pressagency_mention_ner_conf_dpfs:* OR radiostation_mention_ner_conf_dpfs:*)'
+      )
     })
   })
 
@@ -576,10 +586,7 @@ describe('filtersToSolr', () => {
         type: 'string',
       }
       const { query } = filtersToSolr([filter], SolrNamespaces.Entities, [], {})
-      assert.equal(
-        query,
-        '((_text_:Jacques AND _text_:Chirac*) OR (_text_:Foo AND _text_:Bar*))'
-      )
+      assert.equal(query, '((_text_:Jacques AND _text_:Chirac*) OR (_text_:Foo AND _text_:Bar*))')
     })
   })
 
@@ -981,6 +988,26 @@ describe('handles "imageTypeValueOrLabel" filter', () => {
     } satisfies Filter
     const { query } = filtersToSolr([filter], SolrNamespaces.Images, [], {})
     assert.equal(query, '(type_l0_tp:image OR type_l0_tp:not_image)')
+  })
+
+  it('with the label from impresso-schemas', () => {
+    const filter = {
+      type: 'imageVisualContent',
+      q: ['Image', 'Non-image region'],
+    } satisfies Filter
+    const { query } = filtersToSolr([filter], SolrNamespaces.Images, [], {})
+    assert.equal(query, '(type_l0_tp:image OR type_l0_tp:not_image)')
+  })
+
+  it('with former and current labels of the other image types', () => {
+    const toQuery = (type: Filter['type'], q: string[]) =>
+      filtersToSolr([{ type, q }], SolrNamespaces.Images, [], {}).query
+    assert.equal(toQuery('imageTechnique', ['Not a Photograph']), 'type_l1_tp:not_photograph')
+    assert.equal(toQuery('imageTechnique', ['Non-photographic']), 'type_l1_tp:not_photograph')
+    assert.equal(
+      toQuery('imageContentType', ['Human Representation - Scene', 'Weather map']),
+      '(type_l3_tp:human_rep_scene OR type_l3_tp:map_weather)'
+    )
   })
 
   it('with mixed labels and Solr values', () => {

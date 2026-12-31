@@ -915,8 +915,11 @@ export type DescriptiveKeywords = [string, ...string[]];
 /**
  * Classification value from Level 0 of the Image1 Typology V2 taxonomy. Classifies whether the detected page region is a visual content or a non-visual region incorrectly identified as an image during layout recognition.
  */
-export type ImageTypologyV2Level0ClassVisualContent = (Image1 | NotAnImage | Undetermined) &
-  (((Image1 | NotAnImage | Undetermined) & string) | (null & (Image1 | NotAnImage | Undetermined)));
+export type ImageTypologyV2Level0ClassVisualContent = (Image1 | PossibleNonImageRegion | Undetermined) &
+  (
+    | ((Image1 | PossibleNonImageRegion | Undetermined) & string)
+    | (null & (Image1 | PossibleNonImageRegion | Undetermined))
+  );
 
 /**
  * A visual content intended to be classified.
@@ -924,9 +927,9 @@ export type ImageTypologyV2Level0ClassVisualContent = (Image1 | NotAnImage | Und
 export type Image1 = "image";
 
 /**
- * A non-visual page region, such as enlarged lettering, incorrectly identified as an image.
+ * A page region detected as an image during layout recognition, but classified as non-image content, such as enlarged lettering.
  */
-export type NotAnImage = "not_image";
+export type PossibleNonImageRegion = "not_image";
 
 /**
  * The classification could not be determined, or does not apply at this level.
@@ -936,18 +939,21 @@ export type Undetermined = null;
 /**
  * Classification value from Level 1 of the Image1 Typology V2 taxonomy. Classifies the technique of the original visual content, distinguishing photographs from all other techniques.
  */
-export type ImageTypologyV2Level1ClassTechnique = (Photograph | NotAPhotograph | Undetermined1) &
-  (((Photograph | NotAPhotograph | Undetermined1) & string) | (null & (Photograph | NotAPhotograph | Undetermined1)));
+export type ImageTypologyV2Level1ClassTechnique = (Photographic | NonPhotographic | Undetermined1) &
+  (
+    | ((Photographic | NonPhotographic | Undetermined1) & string)
+    | (null & (Photographic | NonPhotographic | Undetermined1))
+  );
 
 /**
  * A visual content reproduced from a photograph.
  */
-export type Photograph = "photograph";
+export type Photographic = "photograph";
 
 /**
  * A visual content reproduced using a technique other than photography.
  */
-export type NotAPhotograph = "not_photograph";
+export type NonPhotographic = "not_photograph";
 
 /**
  * The classification could not be determined, or does not apply at this level.
@@ -994,19 +1000,19 @@ export type Undetermined2 = null;
  * Classification value from Level 3 of the Image1 Typology V2 taxonomy. Classifies the form, structure, and representational characteristics of the visual content.
  */
 export type ImageTypologyV2Level3ClassVisualContentType = (
-  | CaricatureOrEditorialCartoonOrHumoristicDrawing
+  | CaricatureEditorialCartoonOrHumoristicDrawing
   | ComicStrip
   | Game
   | Graph
-  | HumanRepresentationsFashionVisual
-  | HumanRepresentationsPortrait
-  | HumanRepresentationsScene
+  | FashionImage
+  | Portrait
+  | SceneWithPeople
   | IllustratedStory
-  | MapGeologicalMap
-  | MapGeopoliticalMap
-  | MapPhysicalMapOrRoadmap
-  | MapPlan
-  | MapWeatherMap
+  | GeologicalMap
+  | GeopoliticalMap
+  | PhysicalMapOrRoadmap
+  | PlanOfAPlaceOrBuilding
+  | WeatherMap
   | NonFigurativeVisualContent
   | Object
   | OrnamentOrIllustratedTitle
@@ -1018,19 +1024,19 @@ export type ImageTypologyV2Level3ClassVisualContentType = (
 ) &
   (
     | ((
-        | CaricatureOrEditorialCartoonOrHumoristicDrawing
+        | CaricatureEditorialCartoonOrHumoristicDrawing
         | ComicStrip
         | Game
         | Graph
-        | HumanRepresentationsFashionVisual
-        | HumanRepresentationsPortrait
-        | HumanRepresentationsScene
+        | FashionImage
+        | Portrait
+        | SceneWithPeople
         | IllustratedStory
-        | MapGeologicalMap
-        | MapGeopoliticalMap
-        | MapPhysicalMapOrRoadmap
-        | MapPlan
-        | MapWeatherMap
+        | GeologicalMap
+        | GeopoliticalMap
+        | PhysicalMapOrRoadmap
+        | PlanOfAPlaceOrBuilding
+        | WeatherMap
         | NonFigurativeVisualContent
         | Object
         | OrnamentOrIllustratedTitle
@@ -1043,19 +1049,19 @@ export type ImageTypologyV2Level3ClassVisualContentType = (
         string)
     | (null &
         (
-          | CaricatureOrEditorialCartoonOrHumoristicDrawing
+          | CaricatureEditorialCartoonOrHumoristicDrawing
           | ComicStrip
           | Game
           | Graph
-          | HumanRepresentationsFashionVisual
-          | HumanRepresentationsPortrait
-          | HumanRepresentationsScene
+          | FashionImage
+          | Portrait
+          | SceneWithPeople
           | IllustratedStory
-          | MapGeologicalMap
-          | MapGeopoliticalMap
-          | MapPhysicalMapOrRoadmap
-          | MapPlan
-          | MapWeatherMap
+          | GeologicalMap
+          | GeopoliticalMap
+          | PhysicalMapOrRoadmap
+          | PlanOfAPlaceOrBuilding
+          | WeatherMap
           | NonFigurativeVisualContent
           | Object
           | OrnamentOrIllustratedTitle
@@ -1070,7 +1076,7 @@ export type ImageTypologyV2Level3ClassVisualContentType = (
 /**
  * A single humorous, satirical, or exaggerated drawing, including editorial cartoons and caricatures.
  */
-export type CaricatureOrEditorialCartoonOrHumoristicDrawing = "caricature_humoristic_drawing";
+export type CaricatureEditorialCartoonOrHumoristicDrawing = "caricature_humoristic_drawing";
 
 /**
  * A sequence of two or more illustrated panels, typically with dialogue inside speech bubbles.
@@ -1090,17 +1096,17 @@ export type Graph = "graph";
 /**
  * A depiction focused on clothing, accessories, or fashion trends, including fashion sketches and photographs of models.
  */
-export type HumanRepresentationsFashionVisual = "human_rep_fashion_visual";
+export type FashionImage = "human_rep_fashion_visual";
 
 /**
  * A close-up depiction centred on an individual person, including formal portraits, profiles, and artistic renderings.
  */
-export type HumanRepresentationsPortrait = "human_rep_portrait";
+export type Portrait = "human_rep_portrait";
 
 /**
  * A depiction of people interacting, undertaking activities, or forming part of a larger scene or crowd.
  */
-export type HumanRepresentationsScene = "human_rep_scene";
+export type SceneWithPeople = "human_rep_scene";
 
 /**
  * A narrative illustration accompanying a serialized story, usually with prose narration rather than dialogue bubbles.
@@ -1110,27 +1116,27 @@ export type IllustratedStory = "illustrated_story";
 /**
  * A map showing rock formations or geological features, such as faults, folds, and geological units.
  */
-export type MapGeologicalMap = "map_geological";
+export type GeologicalMap = "map_geological";
 
 /**
  * A map emphasizing territorial boundaries, political divisions, and place names.
  */
-export type MapGeopoliticalMap = "map_geopolitical";
+export type GeopoliticalMap = "map_geopolitical";
 
 /**
  * A physical map showing natural features or a roadmap showing transport routes and networks.
  */
-export type MapPhysicalMapOrRoadmap = "map_physical_or_roadmap";
+export type PhysicalMapOrRoadmap = "map_physical_or_roadmap";
 
 /**
  * A detailed, scaled plan of a specific place, building, district, or infrastructure layout.
  */
-export type MapPlan = "map_plan";
+export type PlanOfAPlaceOrBuilding = "map_plan";
 
 /**
  * A map depicting meteorological conditions, such as temperature, precipitation, cloud cover, wind, or atmospheric pressure.
  */
-export type MapWeatherMap = "map_weather";
+export type WeatherMap = "map_weather";
 
 /**
  * A visual content composed primarily of stylised text, often used in advertisements.
