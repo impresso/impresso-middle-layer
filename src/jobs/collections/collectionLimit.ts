@@ -1,14 +1,31 @@
 import { BadRequest } from '@feathersjs/errors'
+import { UnrecoverableError } from 'bullmq'
 import { SolrNamespaces } from '@/solr.js'
 import { toCollectionId, type CollectionIdPair } from '@/solr/queries/collections.js'
 import type { ImpressoApplication } from '@/types.js'
 
 export const CollectionLimit = 50_000
 
+/** The addition would exceed the limit. Reaches API clients as a `BadRequest`. */
+export class CollectionLimitError extends BadRequest {}
+
+/**
+ * Run the work of a queue job. Exceeding the limit fails the job at once, because
+ * another attempt would give the same result. Other errors keep the queue's retries.
+ */
+export async function withoutLimitRetries<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof CollectionLimitError) throw new UnrecoverableError(error.message)
+    throw error
+  }
+}
+
 export function checkSize(size: number, limit = CollectionLimit) {
   if (!Number.isSafeInteger(size) || size < 0) throw new Error('Cannot determine collection size')
   if (size > limit) {
-    throw new BadRequest(
+    throw new CollectionLimitError(
       `No items were added. This operation would exceed the limit of ${limit.toLocaleString('en-US')} distinct items. Narrow your search or select fewer items.`
     )
   }

@@ -1,4 +1,7 @@
 import { createJobHandler } from '@/jobs/collections/addQueryResultItemsToCollection.js'
+import { createJobHandler as createAddItemsJobHandler } from '@/jobs/collections/addItemsToCollection.js'
+import { BadRequest } from '@feathersjs/errors'
+import { UnrecoverableError } from 'bullmq'
 import { strict as assert } from 'assert'
 import { addItemsToCollection } from '@/jobs/collections/addItemsToCollection.js'
 import { setupTestApp, withSolr, type TestAppFeature } from '../../../helpers/app.js'
@@ -153,6 +156,33 @@ describe('addItemsToCollection job', () => {
       }
     }
     await assert.rejects(runQuery(testApp), /50,000/)
+    assert.equal(requests.length, 0)
+    await testApp.teardown()
+  })
+
+  it('fails a job over the limit without retries, but keeps retries for other errors', async () => {
+    const isFinal = (error: Error) => error instanceof UnrecoverableError && /50,000/.test(error.message)
+    const isRetried = (error: Error) => !(error instanceof UnrecoverableError)
+    const testApp = setupJobApp('PRI')
+    const requests = await captureBulkUpdates(testApp)
+    const runItems = () => createAddItemsJobHandler(testApp.app)({ id: '1', name: 'add', data: jobData } as any)
+
+    const existing = ids(49999).map(ci_id_s => ({ ci_id_s }))
+    testApp.mockSolr.select = async (namespace, { body }) =>
+      namespace === SolrNamespaces.CollectionItems
+        ? { response: { numFound: existing.length, docs: body.limit ? existing : [] } }
+        : { response: { numFound: 2, docs: [{ id: 'new1' }, { id: 'new2' }] } }
+    // the search alone fits, but the collection would become too full
+    await assert.rejects(runQuery(testApp), isFinal)
+    await assert.rejects(runItems(), isFinal)
+    // the API answers with a normal client error
+    await assert.rejects(addItemsToCollection(testApp.app, jobData), BadRequest)
+
+    testApp.mockSolr.select = async () => {
+      throw new Error('Solr is not available')
+    }
+    await assert.rejects(runQuery(testApp), isRetried)
+    await assert.rejects(runItems(), isRetried)
     assert.equal(requests.length, 0)
     await testApp.teardown()
   })

@@ -1,4 +1,4 @@
-import { checkCapacity } from './collectionLimit.js'
+import { checkCapacity, withoutLimitRetries } from './collectionLimit.js'
 import { removeItemsFromCollection } from './removeItemsFromCollection.js'
 import { Job } from 'bullmq'
 import { logger } from '@/logger.js'
@@ -43,7 +43,7 @@ const requestToPayload = (
 export const createJobHandler = (app: ImpressoApplication) => {
   return async (job: AddItemsToCollectionJob) => {
     logger.info(`➡️ 📚 Processing job ${job.id} ${job.name} to add items to collection: ${JSON.stringify(job.data)} `)
-    await addItemsToCollection(app, job.data)
+    await withoutLimitRetries(() => addItemsToCollection(app, job.data))
     logger.info(
       `➡️ 📚 Finished processing job ${job.id} ${job.name} to add items to collection: ${JSON.stringify(job.data)} `
     )

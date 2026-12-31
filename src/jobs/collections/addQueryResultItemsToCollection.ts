@@ -2,7 +2,7 @@ import { Job } from 'bullmq'
 import { ImpressoApplication } from '@/types.js'
 import { logger } from '@/logger.js'
 import { addItemsToCollection } from './addItemsToCollection.js'
-import { checkSize, CollectionLimit } from './collectionLimit.js'
+import { checkSize, CollectionLimit, withoutLimitRetries } from './collectionLimit.js'
 import { SolrNamespace } from '@/solr.js'
 import { Filter } from 'impresso-jscommons'
 import { buildSolrQuery } from '@/util/solr/queryBuilder.js'
@@ -43,7 +43,7 @@ export async function checkQuerySize(app: ImpressoApplication, data: AddQueryRes
 }
 
 export const createJobHandler = (app: ImpressoApplication) => {
-  return async (job: Pick<AddQueryResultItemsToCollectionJob, 'id' | 'name' | 'data'>) => {
+  const addAllMatches = async (job: Pick<AddQueryResultItemsToCollectionJob, 'id' | 'name' | 'data'>) => {
     logger.info(
       `🔍 ➡️ 📚 Processing job ${job.id} ${job.name} to add query result items to collection: ${JSON.stringify(job.data)} `
     )
@@ -81,4 +81,5 @@ export const createJobHandler = (app: ImpressoApplication) => {
     )
     return undefined
   }
+  return (job: Parameters<typeof addAllMatches>[0]) => withoutLimitRetries(() => addAllMatches(job))
 }
