@@ -157,7 +157,7 @@ describe('outcome of adding search results to a collection', () => {
   it('still runs jobs that were queued without a record', async () => {
     await createJobHandler(testApp.app)({
       id: '1',
-      name: 'add',
+      name: 'addQueryResultItemsToCollection',
       data: { userId: '1', collectionId: 'coll1', solrNamespace: 'search', filters },
     })
     assert.equal(collected.size, 3)
@@ -165,7 +165,7 @@ describe('outcome of adding search results to a collection', () => {
   })
 
   it('returns the job to the Web App and nothing to the public API', () => {
-    const [respond] = hooks.after!.create as ((context: any) => void)[]
+    const [respond] = (hooks as any).after.create as ((context: any) => void)[]
     for (const isPublicApi of [true, false]) {
       const context = { http: {} as any, result: { job: {} } as unknown, app: { get: () => isPublicApi } }
       respond(context)
