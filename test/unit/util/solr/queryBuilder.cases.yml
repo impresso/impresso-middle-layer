@@ -17,8 +17,6 @@
 #  - "{!join ...}" and "{!knn ...}" parser syntax become `join` / `knn` DSL nodes.
 #
 # Known behaviour changes vs the legacy builder (marked with [CHANGED]):
-#  - "imageTypeValueOrLabel" no longer maps human-readable labels to Solr values
-#    (e.g. "Image" is not converted to "image").
 #  - "dateRange" no longer validates malformed strings: "foo bar" is passed
 #    through instead of throwing.
 #  - "string" with an empty array (or array of empty strings) produces an empty
@@ -2201,7 +2199,66 @@ cases:
     expectedError: "\"embeddingKnnSimilarity\" filter rule: unknown model \"gte-768\". Supported models: openclip-768, dinov2-1024, siglip2-768"
 
   - group: "imageTypeValueOrLabel"
-    name: "with label value (not mapped to Solr value)"
+    name: "with current and former labels of a content type"
+    namespace: "images"
+    filters:
+      [
+        {
+          "type": "imageContentType",
+          "q": [
+            "Plan of a place or building",
+            "Human Representation - Scene"
+          ]
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "should": [
+                "type_l3_tp:map_plan",
+                "type_l3_tp:human_rep_scene"
+              ],
+              "minimum_should_match": 1
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  - group: "imageTypeValueOrLabel"
+    name: "with an excluded technique label"
+    namespace: "images"
+    filters:
+      [
+        {
+          "type": "imageTechnique",
+          "context": "exclude",
+          "q": "Photographic"
+        }
+      ]
+    expected:
+      {
+        "query": "*:*",
+        "filter": [
+          {
+            "bool": {
+              "must": [
+                "*:*"
+              ],
+              "must_not": [
+                "type_l1_tp:photograph"
+              ]
+            }
+          }
+        ],
+        "params": {}
+      }
+
+  - group: "imageTypeValueOrLabel"
+    name: "with label value"
     namespace: "images"
     filters:
       [
@@ -2214,7 +2271,7 @@ cases:
       {
         "query": "*:*",
         "filter": [
-          "type_l0_tp:Image"
+          "type_l0_tp:image"
         ],
         "params": {}
       }
@@ -2258,8 +2315,8 @@ cases:
           {
             "bool": {
               "should": [
-                "type_l0_tp:Image",
-                "type_l0_tp:Not an Image"
+                "type_l0_tp:image",
+                "type_l0_tp:not_image"
               ],
               "minimum_should_match": 1
             }
@@ -2288,7 +2345,7 @@ cases:
           {
             "bool": {
               "should": [
-                "type_l0_tp:Image",
+                "type_l0_tp:image",
                 "type_l0_tp:not_image"
               ],
               "minimum_should_match": 1
@@ -2319,8 +2376,8 @@ cases:
           {
             "bool": {
               "must": [
-                "type_l0_tp:Image",
-                "type_l0_tp:Not an Image"
+                "type_l0_tp:image",
+                "type_l0_tp:not_image"
               ]
             }
           }
@@ -2349,7 +2406,7 @@ cases:
                 "*:*"
               ],
               "must_not": [
-                "type_l0_tp:Image"
+                "type_l0_tp:image"
               ]
             }
           }

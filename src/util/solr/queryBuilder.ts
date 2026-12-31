@@ -4,6 +4,7 @@ import type {
   SolrFiltersConfiguration,
   SolrServerNamespaceConfiguration,
 } from '@/models/generated/app/configuration.js'
+import { ImageTypeField, toImageTypeValue } from '@/logic/imageTypes.js'
 import type { Filter } from '@/models/index.js'
 import { SupportedLanguageCodes } from '@/models/solr.js'
 import { SolrNamespace, SolrNamespaces } from '@/solr.js'
@@ -641,8 +642,12 @@ function buildNode(
     case 'embeddingKnnSimilarity':
       return buildEmbeddingKnnSimilarityNode(filter, field)
 
+    case 'imageTypeValueOrLabel':
+      // Labels, current or former, are translated to the values stored in Solr.
+      return valuesNode(filter, field, value => escapeValue(toImageTypeValue(field as ImageTypeField, value)))
+
     default:
-      // 'value', 'imageTypeValueOrLabel' and any future default rule.
+      // 'value' and any future default rule.
       return valuesNode(filter, field)
   }
 }
