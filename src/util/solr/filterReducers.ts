@@ -6,7 +6,7 @@ import {
 } from '@/models/generated/app/configuration.js'
 import { Filter, FilterPrecision } from '@/models/index.js'
 import { SupportedLanguageCodes } from '@/models/solr.js'
-import { ImageTypeValueLookup, toImageTypeValue } from '@/services/images/images.class.js'
+import { ImageTypeField, toImageTypeValue } from '@/logic/imageTypes.js'
 import { SolrNamespace, SolrNamespaces } from '@/solr.js'
 import { InvalidArgumentError } from '@/util/error.js'
 import capitalisedValueFilterBuilder from '@/util/solr/filterBuilders/capitalisedValue.js'
@@ -493,11 +493,7 @@ const embeddingKnnSimilarityHandler = (filters: Filter[], field: string[], rule:
  * @param filters
  * @param field
  */
-const imageTypeValueOrLabelHandler = (
-  filters: Filter[],
-  field: keyof typeof ImageTypeValueLookup,
-  ruleName: string
-) => {
+const imageTypeValueOrLabelHandler = (filters: Filter[], field: ImageTypeField, ruleName: string) => {
   const filtersWithValues = filters.map(f => {
     if (Array.isArray(f.q)) {
       return { ...f, q: f.q.map(v => toImageTypeValue(field, v)) }

@@ -12,7 +12,7 @@ import {
   MediaSource as IMediaSource,
 } from '@/models/generated/app/entities.js'
 import { FacetWithLabel } from '@/models/generated/app/entities.js'
-import { ImageTypeValueLookup, toImageTypeValue } from '@/services/images/images.class.js'
+import { ImageTypeField, ImageTypeValueLookup, toImageTypeValue } from '@/logic/imageTypes.js'
 import SpecialMembershipAccess from '@/models/special-membership-access.model.js'
 export type CachedFacetType =
   | 'mediaSource'
@@ -161,7 +161,7 @@ const getSpecialMembershipResolver = (app: ImpressoApplication): IResolver<Speci
   }
 }
 
-const imageTypeResolver = async (id: string, field: keyof typeof ImageTypeValueLookup) => {
+const imageTypeResolver = async (id: string, field: ImageTypeField) => {
   const lookup = ImageTypeValueLookup[field]
   return {
     id,
