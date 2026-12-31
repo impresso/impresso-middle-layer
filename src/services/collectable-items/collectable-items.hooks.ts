@@ -11,13 +11,14 @@ export default {
   after: {
     create: [
       /**
-       * Create method returns 202 Accepted with empty body
+       * Create method returns 202 Accepted. The public API has an empty body, the Web App gets
+       * the job, to follow its outcome.
        */
       (context: HookContext<ImpressoApplication, ICollectableItemsService>) => {
         if (context.http) {
           context.http.status = 202
         }
-        context.result = ''
+        if (context.app.get('isPublicApi')) context.result = ''
       },
     ],
   },
