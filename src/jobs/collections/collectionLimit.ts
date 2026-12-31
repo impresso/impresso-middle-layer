@@ -40,7 +40,7 @@ export async function checkCapacity(
   pair: CollectionIdPair,
   additions: Set<string>,
   removals: Set<string>
-) {
+): Promise<void> {
   checkSize(additions.size)
   const client = app.service('simpleSolrClient')
   const query = { query: '{!term f=col_id_s v=$collectionKey}', params: { collectionKey: toCollectionId(pair) } }
@@ -63,4 +63,25 @@ export async function checkCapacity(
   for (const id of removals) members.delete(id)
   for (const id of additions) members.add(id)
   checkSize(members.size)
+}
+
+const NewItemsBatchSize = 5000
+
+/** How many of the items are not in the collection yet. Called under the collection row lock. */
+export async function countNewItems(app: ImpressoApplication, pair: CollectionIdPair, itemIds: Set<string>) {
+  const ids = [...itemIds]
+  let existing = 0
+  for (let i = 0; i < ids.length; i += NewItemsBatchSize) {
+    const { response } = await app.service('simpleSolrClient').select(SolrNamespaces.CollectionItems, {
+      body: {
+        query: '{!term f=col_id_s v=$collectionKey}',
+        filter: '{!terms f=ci_id_s cache=false v=$itemIds}',
+        limit: 0,
+        params: { collectionKey: toCollectionId(pair), itemIds: ids.slice(i, i + NewItemsBatchSize).join(',') },
+      },
+    })
+    if (!response) throw new Error('Missing number of existing items')
+    existing += response.numFound
+  }
+  return ids.length - existing
 }

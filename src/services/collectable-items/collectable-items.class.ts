@@ -1,5 +1,6 @@
 import { SlimUser } from '@/authentication.js'
 import { addItemsToCollection } from '@/jobs/collections/addItemsToCollection.js'
+import { createAdditionRecord, recordFailure } from '@/jobs/collections/additionRecord.js'
 import { checkQuerySize } from '@/jobs/collections/addQueryResultItemsToCollection.js'
 import type { AddCollectableItemsFromFilters, UpdateCollectableItemsRequest } from '@/models/generated/app/requests.js'
 import type { CollectableItemsUpdatedResponse } from '@/models/generated/app/responses.js'
@@ -63,8 +64,16 @@ export class CollectableItemsService implements ICollectableItemsService {
       solrNamespace: data.namespace,
       filters: data.filters.map(filterAdapter),
     } as const
-    await checkQuerySize(this.app, job)
-    await queueService.addQueryResultItemsToCollection(job)
+    const { count } = await checkQuerySize(this.app, job)
+    const record = await createAdditionRecord(this.app, { userId: job.userId, collectionId, total: count })
+    const ref = { jobRecordId: record.id, userUid: params.user.uid }
+    try {
+      await queueService.addQueryResultItemsToCollection({ ...job, ...ref })
+    } catch (error) {
+      await recordFailure(this.app, ref)
+      throw error
+    }
+    return { job: record.toJSON() }
   }
 
   async patch(id: Id | NullableId, data: UpdateCollectableItemsRequest, params: Params) {

@@ -1,4 +1,4 @@
-import { checkCapacity, withoutLimitRetries } from './collectionLimit.js'
+import { checkCapacity, countNewItems, withoutLimitRetries } from './collectionLimit.js'
 import { removeItemsFromCollection } from './removeItemsFromCollection.js'
 import { Job } from 'bullmq'
 import { logger } from '@/logger.js'
@@ -54,7 +54,9 @@ export const createJobHandler = (app: ImpressoApplication) => {
 export const addItemsToCollection = async (
   app: ImpressoApplication,
   jobData: AddItemsToCollectionJobData,
-  remove: string[] = []
+  remove: string[] = [],
+  /** Called with the number of new items after all checks, before the first write. */
+  onNewItemsCounted?: (count: number) => Promise<void>
 ) => {
   const { userId, collectionId, itemIds } = jobData
   const removals = new Set(remove)
@@ -62,6 +64,7 @@ export const addItemsToCollection = async (
   const additions = new Set(itemIds.filter(id => !removals.has(id)))
   await app.service('collections').withLockedCollection(collectionId, userId, async collection => {
     if (additions.size) await checkCapacity(app, jobData, additions, removals)
+    if (onNewItemsCounted) await onNewItemsCounted(await countNewItems(app, jobData, additions))
     if (removals.size) await removeItemsFromCollection(app, { userId, collectionId, itemIds: [...removals] })
     const version = app.get('features')?.collectionsIndexVersion ?? 'legacy'
     const visibility = collection.status === 'PRI' ? 'pri' : 'pub'

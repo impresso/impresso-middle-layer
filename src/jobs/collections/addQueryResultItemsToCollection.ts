@@ -1,7 +1,14 @@
-import { Job } from 'bullmq'
+import { Job, UnrecoverableError } from 'bullmq'
 import { ImpressoApplication } from '@/types.js'
 import { logger } from '@/logger.js'
 import { addItemsToCollection } from './addItemsToCollection.js'
+import {
+  recordFailure,
+  recordNewItems,
+  recordRejection,
+  recordSuccess,
+  type AdditionRecordRef,
+} from './additionRecord.js'
 import { checkSize, CollectionLimit, withoutLimitRetries } from './collectionLimit.js'
 import { SolrNamespace } from '@/solr.js'
 import { Filter } from 'impresso-jscommons'
@@ -9,7 +16,7 @@ import { buildSolrQuery } from '@/util/solr/queryBuilder.js'
 
 export const JobNameAddQueryResultItemsToCollection = 'addQueryResultItemsToCollection'
 
-export interface AddQueryResultItemsToCollectionJobData {
+export interface AddQueryResultItemsToCollectionJobData extends AdditionRecordRef {
   userId: string
   collectionId: string
   solrNamespace: Extract<SolrNamespace, 'search' | 'tr_passages'>
@@ -22,6 +29,9 @@ type AddQueryResultItemsToCollectionJob = Job<
   undefined,
   typeof JobNameAddQueryResultItemsToCollection
 >
+
+type JobToRun = Pick<AddQueryResultItemsToCollectionJob, 'id' | 'name' | 'data'> &
+  Partial<Pick<AddQueryResultItemsToCollectionJob, 'attemptsMade' | 'opts'>>
 
 const PageSize = 1000
 
@@ -43,7 +53,7 @@ export async function checkQuerySize(app: ImpressoApplication, data: AddQueryRes
 }
 
 export const createJobHandler = (app: ImpressoApplication) => {
-  const addAllMatches = async (job: Pick<AddQueryResultItemsToCollectionJob, 'id' | 'name' | 'data'>) => {
+  const addAllMatches = async (job: JobToRun) => {
     logger.info(
       `🔍 ➡️ 📚 Processing job ${job.id} ${job.name} to add query result items to collection: ${JSON.stringify(job.data)} `
     )
@@ -74,12 +84,25 @@ export const createJobHandler = (app: ImpressoApplication) => {
       cursorMark = next
     }
     if (ids.size !== count) throw new Error('Unexpected search result count')
-    if (ids.size) await addItemsToCollection(app, { userId, collectionId, itemIds: [...ids] })
+    const recordCount = (added: number) => recordNewItems(app, job.data, added)
+    if (ids.size) await addItemsToCollection(app, { userId, collectionId, itemIds: [...ids] }, [], recordCount)
+    else await recordCount(0)
     logger.info(
       `🔍 ➡️ 📚 Finished processing job ${job.id} ${job.name} to add query result items to collection: ${JSON.stringify(job.data)}. ` +
         `Added all ${ids.size} matching items to the collection.`
     )
     return undefined
   }
-  return (job: Parameters<typeof addAllMatches>[0]) => withoutLimitRetries(() => addAllMatches(job))
+  return async (job: JobToRun) => {
+    try {
+      await withoutLimitRetries(() => addAllMatches(job))
+    } catch (error) {
+      // the user only hears about a failure when no other attempt follows
+      if (error instanceof UnrecoverableError) await recordRejection(app, job.data, error.message)
+      else if ((job.attemptsMade ?? 0) + 1 >= (job.opts?.attempts ?? 1)) await recordFailure(app, job.data)
+      throw error
+    }
+    await recordSuccess(app, job.data)
+    return undefined
+  }
 }
