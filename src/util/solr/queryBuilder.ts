@@ -99,6 +99,9 @@ const REGEX_WILDCARD_FRAGMENT_PATTERN = /\\?\.[*+]/
 // Query node serialisation (JSON DSL node -> classic query string)
 // ---------------------------------------------------------------------------
 
+/** Quote a value for use inside Solr local params (`{!parser key='value'}`). */
+const quoteLocalParam = (value: string): string => `'${value.replace(/[\\']/g, '\\$&')}'`
+
 /**
  * Serialise a query node back to a classic Solr query string.
  * Needed where the JSON DSL cannot be used, e.g. the subquery of a `join`
@@ -152,8 +155,10 @@ export function queryNodeToString(node: SolrQueryNode): string {
   }
 
   if ('knn' in node) {
-    const { f, topK, query } = (node as { knn: { f: string; topK: number; query: string } }).knn
-    return `{!knn f=${f} topK=${topK}}${query}`
+    const { f, topK, query, preFilter } = (node as { knn: Extract<SolrQueryNode, { knn: unknown }>['knn'] }).knn
+    // An empty `preFilter` is meaningful: it turns off Solr's implicit pre-filtering.
+    const params = [`f=${f}`, `topK=${topK}`, ...(preFilter != null ? [`preFilter=${quoteLocalParam(preFilter)}`] : [])]
+    return `{!knn ${params.join(' ')}}${query}`
   }
 
   throw new InvalidArgumentError(`Cannot serialise query node to a query string: ${JSON.stringify(node)}`)
