@@ -11,11 +11,33 @@ import { SolrMappings } from '@/data/constants.js'
 import { getFacetsFromSolrResponse } from '@/services/search/search.extractors.js'
 import { buildSolrQuery, queryNodeToString } from '@/util/solr/queryBuilder.js'
 import { SolrNamespaces } from '@/solr.js'
-import { logic } from 'impresso-jscommons'
 
-const {
-  filter: { mergeFilters },
-} = logic
+/**
+ * Filters that match the results all the sets have in common.
+ *
+ * `buildSolrQuery` combines separate filters with AND, so the filters of all the
+ * sets are kept side by side and only identical ones are left out. Two filters of
+ * the same type must not be merged into one: "de OR fr" and "de OR lb" have "de" in
+ * common, not "de OR fr OR lb".
+ *
+ * @param {Filter[][]} filtersSets
+ * @returns {Filter[]}
+ */
+export function getCommonFilters(filtersSets) {
+  const filters = new Map()
+  filtersSets.flat().forEach(filter => {
+    const { type, context = 'include', precision = 'exact', op = 'OR', q } = filter
+    const values = [q ?? []].flat()
+    // Solr accepts only one embedding per query: the first one is used.
+    // The operator only matters between several values.
+    const key =
+      type === 'embedding'
+        ? type
+        : JSON.stringify([type, context, precision, values.length > 1 ? op : null, values])
+    if (!filters.has(key)) filters.set(key, filter)
+  })
+  return [...filters.values()]
+}
 
 /** Matches everything: carries no constraint and is dropped when other clauses are present. */
 const MATCH_ALL = '*:*'
@@ -192,9 +214,7 @@ export class SearchQueriesComparison {
    * @returns {Promise<Response>}
    */
   async create(request) {
-    const intersectionFilters = request.filtersSets.reduce((mergedFilters, filters) =>
-      mergeFilters(mergedFilters.concat(filters))
-    )
+    const intersectionFilters = getCommonFilters(request.filtersSets)
 
     const intersectionSolrQuery = createSolrQuery(
       intersectionFilters,
