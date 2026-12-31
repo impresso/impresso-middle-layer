@@ -36,6 +36,7 @@ import { getNameFromId } from '@/utils/entity.utils.js'
 import { IFragmentsAndHighlights } from './articles.model.js'
 import { getContentItemMatches } from '@/services/search/search.extractors.js'
 import { parsePlainsField, WithScore } from '@/util/solr/index.js'
+import { getLineCoordinatesByPage, PageTokens } from '@/util/solr/lineCoordinates.js'
 import { vectorToCanonicalEmbedding } from '@/services/impresso-embedder/impresso-embedder.class.js'
 import { EmbeddingsConfig, MediaConfig } from './generated/app/configuration.js'
 import { DefaultTextEmbeddingsConfig } from '@/util/configuration.js'
@@ -320,6 +321,12 @@ export const toContentItem = (
 ): ContentItem => {
   const regionCoordinates = asList<PageRegionCoordintates>(parsePlainsField(doc, 'rc_plains'))
 
+  // The tokens are only fetched with the full document.
+  const lineCoordinates =
+    isFullDocument(doc) && doc.pp_plain != null
+      ? getLineCoordinatesByPage(asList<PageTokens>(doc.pp_plain) ?? [], asNumberArray(doc.lb_plain) ?? [])
+      : undefined
+
   const namedEntities = asObjectOrUndefined({
     persons: parseContentItemEntityDPFS(doc.pers_entity_ids_dpfs),
     locations: parseContentItemEntityDPFS(doc.loc_entity_ids_dpfs),
@@ -386,6 +393,7 @@ export const toContentItem = (
           id: pageId,
           number: doc.page_nb_is?.[idx],
           regionCoordinates: regionCoordinates?.find(p => p.pid === pageId)?.c ?? [],
+          ...(lineCoordinates != null ? { lineCoordinates: lineCoordinates.get(pageId) ?? [] } : {}),
         }
       }),
     },
