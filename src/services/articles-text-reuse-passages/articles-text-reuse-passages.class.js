@@ -13,7 +13,7 @@ function buildResponse(passages, clusters) {
   const clustersById = mapValues(groupBy(clusters, 'id'), first)
   return {
     passages: passages.map(({ id, clusterId, offsetStart, offsetEnd }) => {
-      const { clusterSize, lexicalOverlap, timeCoverage } = clustersById[clusterId]
+      const { clusterSize, lexicalOverlap, timeCoverage } = clustersById[clusterId] ?? {}
       return {
         id,
         clusterId,
@@ -46,7 +46,7 @@ class ArticlesTextReusePassages {
 
     // 1. Get passages and clusters
     const passages = await this.solr
-      .get(
+      .select(
         SolrNamespaces.TextReusePassages,
         getToSelect(getTextReusePassagesRequestForArticle(articleId, MinimalPassageFields))
       )
@@ -56,7 +56,7 @@ class ArticlesTextReusePassages {
     const clusters =
       clusterIds.length > 0
         ? await this.solr
-          .selectOne(SolrNamespaces.TextReuseClusters, getToSelect(getTextReuseClustersRequestForIds(clusterIds)))
+          .select(SolrNamespaces.TextReuseClusters, getToSelect(getTextReuseClustersRequestForIds(clusterIds)))
           .then(convertClustersSolrResponseToClusters)
         : []
 

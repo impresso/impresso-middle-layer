@@ -22,7 +22,9 @@ import { dirname } from 'path'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 
-const trPassageRedactionPolicy: RedactionPolicy = loadYamlFile(`${__dirname}/resources/trClusterRedactionPolicy.yml`)
+export const trPassageRedactionPolicy: RedactionPolicy = loadYamlFile(
+  `${__dirname}/resources/trClusterRedactionPolicy.yml`
+)
 
 const findQueryParamsRenamePolicy = {
   term: 'text',
@@ -60,7 +62,7 @@ export default {
         transformResponseDataItem(transformTextReuseCluster),
         redactResponseDataItem(trPassageRedactionPolicy, unlessHasPermission('getTranscript')),
       ]),
-      ...inWebAppApi([redactResponseDataItem(trPassageRedactionPolicy, unlessHasPermission('explore'))]),
+      ...inWebAppApi([redactResponseDataItem(trPassageRedactionPolicy, unlessHasPermission('explore'), 'clusters')]),
     ],
     // find: [validateWithSchema('services/text-reuse-clusters/schema/find/response.json', 'result')],
     // get: [validateWithSchema('services/text-reuse-clusters/schema/get/response.json', 'result')],

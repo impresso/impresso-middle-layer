@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=../../../schema/common/redactionPolicy.json
+name: tr-cluster-passage-redaction-policy
+items:
+  - jsonPath: $.passage.title
+    valueConverterName: redact
+  - jsonPath: $.passage.content
+    valueConverterName: redact

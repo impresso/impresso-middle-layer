@@ -34,7 +34,7 @@ class TextReuseClusterPassages {
     const [orderByField, orderByDescending] = parseOrderBy(orderBy, OrderByKeyToField)
 
     const [passages, info] = await this.solr
-      .get(
+      .select(
         SolrNamespaces.TextReusePassages,
         getToSelect(getTextReuseClusterPassagesRequest(clusterId, offset, limit, orderByField, orderByDescending))
       )
@@ -63,10 +63,11 @@ class TextReuseClusterPassages {
     const mediaSourcesLookup = await app.service('media-sources').getLookup()
 
     return Promise.all(
-      passages.map(async passage => {
+      passages.map(async ({ bitmapExplore, ...passage }) => {
         const iifUrl = pageIdToIIIFUrl[articleIdToPageId[passage.articleId]]
         return {
           passage,
+          bitmapExplore,
           newspaper: optionalMediaSourceToNewspaper(mediaSourcesLookup[passage.journalId]),
           iiifUrls: iifUrl != null ? [iifUrl] : [],
         }

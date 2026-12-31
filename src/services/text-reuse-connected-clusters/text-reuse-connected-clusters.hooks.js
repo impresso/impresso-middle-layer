@@ -1,4 +1,6 @@
 import { authenticate } from '@/hooks/authenticate.js'
+import { redactResponseDataItem, unlessHasPermission } from '@/hooks/redaction.js'
+import { trPassageRedactionPolicy } from '@/services/text-reuse-clusters/text-reuse-clusters.hooks.js'
 
 export default {
   before: {
@@ -17,7 +19,7 @@ export default {
 
   after: {
     all: [],
-    find: [],
+    find: [redactResponseDataItem(trPassageRedactionPolicy, unlessHasPermission('explore'), 'clusters')],
     get: [],
     create: [],
     update: [],

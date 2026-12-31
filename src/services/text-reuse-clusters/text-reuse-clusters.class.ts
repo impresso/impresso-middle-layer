@@ -1,10 +1,11 @@
 import type { Params } from '@feathersjs/feathers'
 import type { ImpressoApplication } from '@/types.js'
-import type {
-  ClusterElement,
-  Facet,
-  FindTextReuseClustersResponse,
-  GetTextReuseClusterResponse,
+import {
+  type ClusterElement,
+  type Facet,
+  type FindTextReuseClustersResponse,
+  type GetTextReuseClusterResponse,
+  Resolution,
 } from '@/services/text-reuse-clusters/models/generated.js'
 import { FindQueyParameters } from '@/services/text-reuse-clusters/text-reuse-clusters.schema.js'
 import { SimpleSolrClient } from '@/internalServices/simpleSolr.js'
@@ -34,11 +35,13 @@ import {
 import { parseOrderBy } from '@/util/queryParameters.js'
 import { SolrNamespaces } from '@/solr.js'
 
+const ResolutionByName = { day: Resolution.Day, month: Resolution.Month, year: Resolution.Year } as const
+
 interface ClusterIdAndTextAndPermission {
   id: any
   text: any
   permissionBitmapExplore?: number
-  permissionsBitmapGetTranscript?: number
+  permissionBitmapGetTranscript?: number
 }
 
 function buildResponseClusters(
@@ -47,11 +50,11 @@ function buildResponseClusters(
 ): ClusterElement[] {
   const clustersById = mapValues(groupBy(clusters, 'id'), (v: any[]) => v[0])
   const results = clusterIdsAndTextAndPermissions.map(
-    ({ id, text: textSample, permissionBitmapExplore, permissionsBitmapGetTranscript }) => ({
+    ({ id, text: textSample, permissionBitmapExplore, permissionBitmapGetTranscript }) => ({
       cluster: clustersById[id],
       textSample,
       bitmapExplore: BigInt(permissionBitmapExplore ?? OpenPermissions),
-      bitmapGetTranscript: BigInt(permissionsBitmapGetTranscript ?? OpenPermissions),
+      bitmapGetTranscript: BigInt(permissionBitmapGetTranscript ?? OpenPermissions),
     })
   )
   return results
@@ -237,20 +240,19 @@ export class TextReuseClusters {
 
     // fetch cluster extra details
 
-    const extraClusterDetailsRequest = buildSolrRequestForExtraClusterDetails(id, cluster.cluster?.timeCoverage as any)
+    const timeCoverage = clusters.find(({ id }) => id === cluster.cluster?.id)?.timeCoverage
+    const extraClusterDetailsRequest = buildSolrRequestForExtraClusterDetails(id, timeCoverage)
 
     const extraClusterDetailsResponse = await this.solr.select(this.solr.namespaces.TextReusePassages, {
       body: extraClusterDetailsRequest as any,
     })
-    const facets = getFacetsFromExtraClusterDetailsResponse(extraClusterDetailsResponse)
+    const resolution = getTimelineResolution(timeCoverage?.from, timeCoverage?.to)
+    const facets = getFacetsFromExtraClusterDetailsResponse(extraClusterDetailsResponse, resolution)
 
     cluster.details = { facets: await facetsWithItems(facets, this.mediaSourcesService) }
 
     cluster.details.facets = facetsWithCountry(cluster.details.facets)
-    cluster.details.resolution = getTimelineResolution(
-      cluster.cluster.timeCoverage?.from as any,
-      cluster.cluster.timeCoverage?.to as any
-    ) as any
+    cluster.details.resolution = ResolutionByName[resolution]
 
     return cluster
   }
