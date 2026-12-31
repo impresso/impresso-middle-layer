@@ -1,7 +1,32 @@
 import { strict as assert } from 'assert'
-import { buildCollectionJoinFilter } from '@/services/search-facets/search-facets.class.js'
+import { buildCollectionJoinFilter, buildFacetsRequest } from '@/services/search-facets/search-facets.class.js'
 import { InvalidArgumentError } from '@/util/error.js'
 import { SolrQueryNode } from '@/util/solr/queryBuilder.js'
+
+describe('buildFacetsRequest', () => {
+  it('requests refined counts for terms facets', () => {
+    const { body } = buildFacetsRequest(['mediaSource'], 'search', { limit: 25, offset: 10 }, {})
+    assert.deepStrictEqual(body.facet, {
+      mediaSource: {
+        type: 'terms',
+        field: 'meta_journal_s',
+        mincount: 1,
+        limit: 25,
+        offset: 10,
+        numBuckets: true,
+        refine: true,
+        overrequest: 100,
+      },
+    })
+  })
+
+  it('does not add terms facet options to range facets', () => {
+    const { body } = buildFacetsRequest(['contentLength'], 'search', {}, {})
+    const facet = (body.facet as Record<string, object>).contentLength
+    assert.ok(!('refine' in facet))
+    assert.ok(!('overrequest' in facet))
+  })
+})
 
 describe('buildCollectionJoinFilter', () => {
   it('builds a legacy crossCollection join filter with a string query', () => {

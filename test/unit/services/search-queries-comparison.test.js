@@ -30,6 +30,8 @@ describe('createSolrQuery', () => {
           type: 'terms',
           mincount: 1,
           numBuckets: true,
+          refine: true,
+          overrequest: 100,
         },
       },
     }
