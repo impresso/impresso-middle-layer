@@ -1,4 +1,4 @@
-import { NotFound } from '@feathersjs/errors'
+import { BadRequest, NotFound } from '@feathersjs/errors'
 import { ClientService, Id, Params } from '@feathersjs/feathers'
 import { SlimUser } from '@/authentication.js'
 import { SimpleSolrClient } from '@/internalServices/simpleSolr.js'
@@ -14,6 +14,7 @@ import { getV3CompatibleIIIFUrl, sanitizeIiifImageUrl } from '@/util/iiif.js'
 import { invertRecord } from '@/util/fn.js'
 import { isTrue } from '@/util/queryParameters.js'
 import { buildSolrQuery, SolrQueryNode } from '@/util/solr/queryBuilder.js'
+import { getDailySeed, getRandomSort, getStableReplicaParams, isValidSeed } from '@/util/solr/randomSort.js'
 import { vectorToCanonicalEmbedding } from '@/services/impresso-embedder/impresso-embedder.class.js'
 import { MediaSources } from '@/services/media-sources/media-sources.class.js'
 import { bigIntToBase64Bytes, OpenPermissions } from '@/util/bigint.js'
@@ -31,8 +32,12 @@ const OrderByParamToSolrFieldMap = {
   readingOrder: 'reading_order_i asc',
   '-readingOrder': 'reading_order_i desc',
 }
-type OrderByParam = keyof typeof OrderByParamToSolrFieldMap
-export const OrderByChoices: OrderByParam[] = Object.keys(OrderByParamToSolrFieldMap) as OrderByParam[]
+type FieldOrderByParam = keyof typeof OrderByParamToSolrFieldMap
+type OrderByParam = FieldOrderByParam | 'random'
+/** Choices of the public API. */
+export const PublicOrderByChoices = Object.keys(OrderByParamToSolrFieldMap) as FieldOrderByParam[]
+/** Choices of the web app. Random order is not in the public API yet, because it ranks non-image regions last. */
+export const OrderByChoices: OrderByParam[] = [...PublicOrderByChoices, 'random']
 
 export interface FindQuery {
   similar_to_image_id?: string
@@ -41,6 +46,8 @@ export interface FindQuery {
   offset?: number
   filters?: Filter[]
   order_by?: OrderByParam
+  /** Seed of the random order. The seed of the day is used if it is missing. */
+  seed?: string
   include_embeddings?: boolean
 }
 
@@ -67,7 +74,6 @@ export class Images implements ImageService {
     const limit = params?.query?.limit ?? DefaultLimit
     const offset = params?.query?.offset ?? 0
     const filters = params?.query?.filters ?? []
-    const sort = params?.query?.order_by != null ? OrderByParamToSolrFieldMap[params?.query?.order_by] : undefined
 
     const { query: extraQuery, filter: filterQueryParts } = buildSolrQuery(
       filters,
@@ -103,6 +109,7 @@ export class Images implements ImageService {
     }
 
     const { query, filter } = combineQueryClauses([...queryParts, extraQuery], filterQueryParts)
+    const { sort, params: sortParams } = getSort(params?.query, isKnnNode(query))
 
     const results = await this.solrClient.select<ImageDocument>(SolrNamespaces.Images, {
       body: {
@@ -115,6 +122,7 @@ export class Images implements ImageService {
           // NOTE: required to prevent solr from failing with a 500.
           // No explanation.
           hl: false,
+          ...sortParams,
         },
       },
     })
@@ -148,6 +156,24 @@ export class Images implements ImageService {
     })
     return result
   }
+}
+
+/**
+ * Similarity searches keep their ranking when a random order is requested.
+ */
+const getSort = (
+  { order_by: orderBy, seed: requestedSeed }: Pick<FindQuery, 'order_by' | 'seed'> = {},
+  isSimilaritySearch: boolean
+): { sort?: string; params?: Record<string, string> } => {
+  if (orderBy == null) return {}
+  if (orderBy !== 'random') return { sort: OrderByParamToSolrFieldMap[orderBy] }
+
+  const seed = String(requestedSeed ?? getDailySeed())
+  if (!isValidSeed(seed)) throw new BadRequest('The seed must have 1 to 32 letters or digits')
+  if (isSimilaritySearch) return {}
+
+  // `image` sorts before `not_image`: non-image regions come last, but they are not excluded.
+  return { sort: `type_l0_tp asc, ${getRandomSort(seed)}`, params: getStableReplicaParams(seed) }
 }
 
 const isKnnNode = (node: SolrQueryNode): boolean => typeof node === 'object' && 'knn' in node

@@ -1,6 +1,8 @@
 import { strict as assert } from 'assert'
 import type { Filter } from '@/models/index.js'
-import { Images, OrderByChoices } from '@/services/images/images.class.js'
+import { Images, OrderByChoices, PublicOrderByChoices } from '@/services/images/images.class.js'
+import { getDocs } from '@/services/images/images.schema.js'
+import { getDailySeed } from '@/util/solr/randomSort.js'
 import { setupTestApp, withSolr } from '../../../helpers/app.js'
 
 describe('Images', () => {
@@ -39,6 +41,46 @@ describe('Images', () => {
     it('does not send a sort when order_by is missing', async () => {
       await images.find({ query: {} })
       assert.equal(testApp.solrSelectCalls[0].sort, undefined)
+    })
+  })
+
+  describe('random order', () => {
+    const lastCall = () => testApp.solrSelectCalls[testApp.solrSelectCalls.length - 1]
+
+    it('puts non-image regions last and keeps a seed on the same replicas', async () => {
+      await images.find({ query: { order_by: 'random', seed: 'abc123' } })
+      assert.equal(lastCall().sort, 'type_l0_tp asc, random_abc123 asc, id asc')
+      assert.deepEqual(lastCall().params, {
+        hl: false,
+        'shards.preference': 'replica.base:stable:hash:randomSeed',
+        randomSeed: 'abc123',
+      })
+    })
+
+    it('uses the seed of the day by default', async () => {
+      await images.find({ query: { order_by: 'random' } })
+      assert.equal(lastCall().sort, `type_l0_tp asc, random_${getDailySeed()} asc, id asc`)
+    })
+
+    it('rejects seeds that could change the sort', async () => {
+      for (const seed of ['', 'a b', '1 asc, id desc', 'x'.repeat(33)]) {
+        await assert.rejects(images.find({ query: { order_by: 'random', seed } }), { name: 'BadRequest' })
+      }
+      assert.equal(testApp.solrSelectCalls.length, 0)
+    })
+
+    it('ignores the seed for other orders', async () => {
+      await images.find({ query: { order_by: '-date', seed: 'abc123' } })
+      assert.equal(lastCall().sort, 'meta_date_dt desc')
+      assert.deepEqual(lastCall().params, { hl: false })
+    })
+
+    it('is offered in the web app, but not in the public API', () => {
+      assert.ok(OrderByChoices.includes('random'))
+      assert.ok(!(PublicOrderByChoices as string[]).includes('random'))
+      assert.ok(JSON.stringify(getDocs(false)).includes('"random"'))
+      const publicDocs = JSON.stringify(getDocs(true))
+      assert.ok(!publicDocs.includes('"random"') && !publicDocs.includes('"seed"'))
     })
   })
 
@@ -133,6 +175,13 @@ describe('Images', () => {
       const query = JSON.stringify(lastCall().query)
       assert.ok(query.includes('caption_txt:tour') && query.includes('jeep'), query)
       assert.deepEqual(lastCall().filter, [])
+    })
+
+    it('keeps the similarity ranking when a random order is requested', async () => {
+      await images.find({ query: { similar_to_image_id: 'image-1', limit: 24, order_by: 'random', seed: 'abc123' } })
+      assert.equal(lastCall().sort, undefined)
+      await images.find({ query: { limit: 24, filters: [embedding], order_by: 'random', seed: 'abc123' } })
+      assert.equal(lastCall().sort, undefined)
     })
 
     it('matches everything without a query', async () => {
