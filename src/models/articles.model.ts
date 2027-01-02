@@ -186,23 +186,11 @@ export class BaseArticle implements Omit<ContentItem, 'labels' | 'year' | 'perso
     this.pages = pages
     this.isCC = isCC
 
-    let prefix
-    if (!this.title.length && excerpt.length) {
-      this.title = toExcerpt(excerpt, {
-        TruncateLength: 5,
-        Suffix: '',
-      })
-      prefix = '...'
-    }
-
+    // A missing title stays empty: words from the transcript would look like a headline.
     this.excerpt = toExcerpt(excerpt, {
       TruncateLength: 50,
       excludeTitle: this.title,
     })
-
-    if (prefix) {
-      this.excerpt = [prefix, this.excerpt].join('')
-    }
 
     if (collections.length) {
       this.collections = collections
