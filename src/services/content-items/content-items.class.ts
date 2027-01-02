@@ -46,7 +46,14 @@ import { NotFound } from '@feathersjs/errors'
 import { Collection } from '@/models/generated/app/entities.js'
 import { getContentItemMatches } from '@/services/search/search.extractors.js'
 import { AudioFields, PaperFields } from '@/models/consolidated/solr/index.js'
-import { allContentFields, ensureIdSort, getSortParams, plainFieldAsJson, ScoreField } from '@/util/solr/index.js'
+import {
+  allContentFields,
+  ensureIdSort,
+  getSortParams,
+  plainFieldAsJson,
+  ScoreField,
+  withReadingOrderTieBreaker,
+} from '@/util/solr/index.js'
 import { AuthorizationBitmapsDTO, AuthorizationBitmapsKey } from '@/models/authorization.js'
 import { base64BytesToBigInt } from '@/util/bigint.js'
 import { QueueService } from '@/internalServices/queue.js'
@@ -566,8 +573,9 @@ export class ContentItemService implements IContentItemService {
     const hasExplicitOrderBy =
       params.originalQuery?.order_by != null && !params.originalQuery?.order_by?.includes('relevance')
     const orderBy = hasEmbeddingFilter && !hasExplicitOrderBy ? undefined : params.query?.order_by
-    const { sort: rawSort, params: sortParams } = getSortParams(params.query?.filters ?? [], orderBy)
-    const sort = params.query?.nextCursorMark != null ? ensureIdSort(rawSort) : rawSort
+    const { sort: requestedSort, params: sortParams } = getSortParams(params.query?.filters ?? [], orderBy)
+    const stableSort = withReadingOrderTieBreaker(requestedSort)
+    const sort = params.query?.nextCursorMark != null ? ensureIdSort(stableSort) : stableSort
 
     const requestBody = {
       ...request,
