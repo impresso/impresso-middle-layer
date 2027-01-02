@@ -244,3 +244,16 @@ export const ensureIdSort = (sort: string): string => {
   if (/\bid\s+(asc|desc)\b/i.test(sort)) return sort
   return sort ? `${sort}, id asc` : 'id asc'
 }
+
+/**
+ * Adds `id` as the second sort key when sorting by reading order only.
+ * Some issues have no reading order and a few have ties: without a second key
+ * their order is undefined and items may repeat or go missing between pages.
+ * `id` follows the direction of the reading order, so that the descending
+ * order is the exact reverse of the ascending one.
+ *
+ * @param sort The Solr sort string (e.g. `"reading_order_i asc"`)
+ * @returns The sort string with an `id` sort clause, or the unchanged string for any other sort
+ */
+export const withReadingOrderTieBreaker = (sort: string): string =>
+  sort.replace(/^reading_order_i\s+(asc|desc)$/i, '$&, id $1')

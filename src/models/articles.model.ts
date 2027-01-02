@@ -40,6 +40,7 @@ interface IBaseArticle {
   persons?: ArticleDPF[]
   locations?: ArticleDPF[]
   collections?: string[]
+  readingOrder?: number
 }
 
 export interface IFragmentsAndHighlights {
@@ -165,6 +166,8 @@ export class BaseArticle implements Omit<ContentItem, 'labels' | 'year' | 'perso
   collections?: string[]
   persons?: ArticleDPF[]
   locations?: ArticleDPF[]
+  /** Position in the issue. Not available for all issues. */
+  readingOrder?: number
 
   constructor({
     id = '',
@@ -177,6 +180,7 @@ export class BaseArticle implements Omit<ContentItem, 'labels' | 'year' | 'perso
     persons = [],
     locations = [],
     collections = [],
+    readingOrder = undefined,
   }: IBaseArticle = {}) {
     this.id = String(id)
     this.type = String(type)
@@ -213,6 +217,9 @@ export class BaseArticle implements Omit<ContentItem, 'labels' | 'year' | 'perso
     if (locations.length) {
       this.locations = locations
     }
+    if (readingOrder != null) {
+      this.readingOrder = readingOrder
+    }
   }
 
   /**
@@ -236,6 +243,7 @@ export class BaseArticle implements Omit<ContentItem, 'labels' | 'year' | 'perso
         locations: ArticleDPF.solrDPFsFactory(doc.loc_entity_ids_dpfs ?? []),
         // collections: doc.ucoll_ss,
         excerpt: doc.snippet_plain || lodash.get(fragments[doc.id], 'nd[0]', ''),
+        readingOrder: doc.reading_order_i,
       })
   }
 }

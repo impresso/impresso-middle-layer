@@ -1,4 +1,4 @@
-import { ensureIdSort } from '@/util/solr/index.js'
+import { ensureIdSort, withReadingOrderTieBreaker } from '@/util/solr/index.js'
 import assert from 'node:assert/strict'
 
 describe('ensureIdSort', () => {
@@ -36,5 +36,18 @@ describe('ensureIdSort', () => {
 
   it('is case-insensitive for the direction keyword', () => {
     assert.equal(ensureIdSort('score desc, id ASC'), 'score desc, id ASC')
+  })
+})
+
+describe('withReadingOrderTieBreaker', () => {
+  it('adds id in the same direction to a reading order sort', () => {
+    assert.equal(withReadingOrderTieBreaker('reading_order_i asc'), 'reading_order_i asc, id asc')
+    assert.equal(withReadingOrderTieBreaker('reading_order_i desc'), 'reading_order_i desc, id desc')
+  })
+
+  it('leaves other sorts and sorts with a second key unchanged', () => {
+    for (const sort of ['', 'score desc', 'id asc', 'reading_order_i asc, id asc']) {
+      assert.equal(withReadingOrderTieBreaker(sort), sort)
+    }
   })
 })

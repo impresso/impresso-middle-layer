@@ -4,6 +4,7 @@ import { findEntitiesByIds } from '@/services/entities/lookup.js'
 import Newspaper from '@/models/newspapers.model.js'
 import { BaseArticle, IFragmentsAndHighlights } from '@/models/articles.model.js'
 import { asFindAll, FindAllParams } from '@/util/solr/adapters.js'
+import { withReadingOrderTieBreaker } from '@/util/solr/index.js'
 import { ImpressoApplication } from '@/types.js'
 import { PrintContentItem } from '@/models/solr.js'
 
@@ -13,6 +14,7 @@ const BaseArticleTocFields = [
   'cc_b',
   'lg_s',
   'page_id_ss',
+  'reading_order_i',
   'item_type_s',
   'title_txt_fr',
   'title_txt_de',
@@ -78,7 +80,8 @@ export class Service {
       },
       limit: 500,
       offset: 0,
-      order_by: 'id ASC',
+      // issues without a reading order are sorted by id
+      order_by: withReadingOrderTieBreaker('reading_order_i asc'),
       highlight_by: 'nd',
       highlightProps,
       fl: BaseArticleTocFields,

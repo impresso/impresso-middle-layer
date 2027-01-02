@@ -41,6 +41,31 @@ describe('ContentItemService._find', () => {
     assert.deepEqual(requestBody?.params, { hl: false })
   })
 
+  for (const nextCursorMark of [undefined, '*']) {
+    it(`sorts by reading order, then id (cursor: ${nextCursorMark})`, async () => {
+      let requestBody: Record<string, unknown> | undefined
+      const solr = {
+        namespaces: { Search: 'search' },
+        select: async (_namespace: string, request: { body: Record<string, unknown> }) => {
+          requestBody = request.body
+          return { response: { docs: [], start: 0, numFound: 0 } }
+        },
+      }
+      const service = Object.create(ContentItemService.prototype) as any
+      service.app = { service: () => solr, get: appGet }
+      service._findPages = async () => ({})
+      service.getCollections = async () => ({})
+      service.getCachedResolvers = () => ({ topic: async () => undefined })
+      service.getContentItemMetadataResolvers = () => ({})
+
+      await service._find({
+        query: { filters: [], limit: 5, offset: 0, order_by: 'reading_order_i desc', nextCursorMark },
+      })
+
+      assert.equal(requestBody?.sort, 'reading_order_i desc, id desc')
+    })
+  }
+
   it('keeps an explicit order_by for an embedding search', async () => {
     let requestBody: Record<string, unknown> | undefined
     const solr = {
