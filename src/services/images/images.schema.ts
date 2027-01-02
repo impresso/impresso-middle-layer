@@ -6,7 +6,7 @@ import {
   MethodParameter,
   QueryParameter,
 } from '@/util/openapi.js'
-import { OrderByChoices } from '@/services/images/images.class.js'
+import { OrderByChoices, PublicOrderByChoices } from '@/services/images/images.class.js'
 
 const parameterTerm: QueryParameter = {
   in: 'query',
@@ -30,15 +30,28 @@ const similarToImageId: QueryParameter = {
   description: 'Find images similar to the image with the given ID',
 }
 
-const parameterOrderBy: QueryParameter = {
+const getParameterOrderBy = (isPublicApi: boolean): QueryParameter => ({
   in: 'query',
   name: 'order_by',
   required: false,
   schema: {
     type: 'string',
-    enum: OrderByChoices,
+    enum: isPublicApi ? PublicOrderByChoices : OrderByChoices,
   },
   description: 'Order by',
+})
+
+const parameterSeed: QueryParameter = {
+  in: 'query',
+  name: 'seed',
+  required: false,
+  schema: {
+    type: 'string',
+    pattern: '^[A-Za-z0-9]{1,32}$',
+  },
+  description:
+    'Seed of the random order (`order_by=random`). The same seed returns the same order while the index does not change. ' +
+    'Default: the current date in UTC, e.g. `20270102`',
 }
 
 const parameterIncludeEmbeddings: QueryParameter = {
@@ -51,10 +64,11 @@ const parameterIncludeEmbeddings: QueryParameter = {
   description: 'Whether to include embeddings in the response (default: `false`)',
 }
 
-const findParameters: MethodParameter[] = [
+const getFindParameters = (isPublicApi: boolean): MethodParameter[] => [
   parameterTerm,
   similarToImageId,
-  parameterOrderBy,
+  getParameterOrderBy(isPublicApi),
+  ...(isPublicApi ? [] : [parameterSeed]),
   filtersQueryParameter,
   parameterIncludeEmbeddings,
   ...getStandardParameters({ method: 'find', maxPageSize: 100 }),
@@ -68,7 +82,7 @@ export const getDocs = (isPublicApi: boolean): ServiceSwaggerOptions => ({
     find: {
       operationId: 'findImages',
       description: 'Find images',
-      parameters: findParameters,
+      parameters: getFindParameters(isPublicApi),
       responses: getStandardResponses({
         method: 'find',
         schema: 'Image',
